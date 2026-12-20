@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Text to Flowchart</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg:#f3f4f8; --panel:#ffffff; --line:#e4e6ee; --ink:#161a26; --muted:#6b7286;
+    --accent:#4f46e5; --accent-dark:#4338ca; --accent-soft:#eef0ff; --dot:#d5d8e3;
+    --shadow: 0 1px 2px rgba(22,26,38,.06), 0 8px 24px rgba(22,26,38,.08);
+    --warn:#b54708; --btn:#ffffff; --hover:#f4f5fa; --ink2:#3b4254; --card:#ffffff; --soft:#f8f9fc; --thumb:#cdd1dc;
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg:#10121a; --panel:#171a26; --line:#2a2e40; --ink:#e6e8f2; --muted:#8e95aa;
+    --accent:#6366f1; --accent-dark:#c7d2fe; --accent-soft:#262a4a; --dot:#272b3c;
+    --warn:#fdb022; --btn:#1e2232; --hover:#272c40; --ink2:#c3c8d8; --card:#1b1f2e; --soft:#1e2232; --thumb:#3a3f55;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
+  }
+  [data-theme="dark"] button.primary:hover { background: #5558e6; border-color: #5558e6; }
+  [data-theme="dark"] #src::placeholder { color: #5d6478; }
+  [data-theme="dark"] #code { background: #0c0e15; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; }
+
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); position: relative; z-index: 2; }
+  .brand { display: flex; align-items: center; gap: 11px; margin-right: auto; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, #6366f1, #8b5cf6); box-shadow: 0 4px 12px rgba(99,102,241,.35); }
+  .brand h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -.01em; line-height: 1.2; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.3; }
+  .tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .sep { width: 1px; height: 22px; background: var(--line); margin: 0 6px; }
+
+  button, select { font: inherit; font-weight: 500; font-size: 13px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--btn); color: var(--ink); cursor: pointer; transition: background .15s, border-color .15s, color .15s, box-shadow .15s, transform .05s; }
+  button:hover, select:hover { background: var(--hover); border-color: var(--line); }
+  button:active { transform: translateY(1px); }
+  button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.ghost { border-color: transparent; background: transparent; color: var(--ink2); }
+  button.ghost:hover { background: var(--hover); border-color: transparent; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(79,70,229,.3); }
+  button.primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+  select { padding-right: 8px; }
+
+  main { flex: 1; display: flex; min-height: 0; }
+  #left { width: 36%; min-width: 300px; max-width: 520px; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--panel); }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 18px 6px; }
+  .panel-head .label { font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  #status { font-size: 12px; color: var(--accent-dark); background: var(--accent-soft); padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+  #status:empty { display: none; }
+  #src { flex: 1; min-height: 120px; width: 100%; border: 0; outline: 0; resize: none; padding: 8px 18px 16px; font: 13px/1.7 "Cascadia Code", "Cascadia Mono", Consolas, monospace; color: var(--ink); background: transparent; tab-size: 2; }
+  #src::placeholder { color: #a3a9b8; }
+
+  details { flex-shrink: 0; border-top: 1px solid var(--line); font-size: 13px; max-height: 45%; overflow: auto; }
+  summary { cursor: pointer; font-weight: 600; padding: 11px 18px; list-style: none; display: flex; align-items: center; gap: 8px; user-select: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+  details[open] summary::before { transform: rotate(45deg); }
+  summary:hover { background: var(--soft); }
+  .body { padding: 0 18px 14px; }
+  details code { background: var(--accent-soft); color: var(--accent-dark); padding: 1px 6px; border-radius: 5px; font: 12px/1.6 "Cascadia Code", Consolas, monospace; white-space: nowrap; }
+  details table { border-collapse: collapse; width: 100%; }
+  details td { padding: 7px 12px 7px 0; vertical-align: top; border-top: 1px solid var(--line); color: var(--ink2); }
+  details tr:first-child td { border-top: 0; }
+  details td:first-child { width: 44%; }
+  #helpBody td:first-child code { cursor: pointer; }
+  #helpBody td:first-child code:hover { outline: 1px solid var(--accent); }
+  details p { margin: 10px 0 0; color: var(--ink2); background: var(--soft); border-radius: 8px; padding: 9px 11px; }
+  #code { white-space: pre; font: 12px/1.5 "Cascadia Code", Consolas, monospace; background: #161a26; color: #d7dbea; padding: 12px; border-radius: 10px; overflow: auto; margin: 0; }
+
+  #right { flex: 1; overflow: auto; padding: 28px; background-color: var(--bg); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 18px 18px; }
+  #out { display: flex; gap: 20px; justify-content: center; align-items: flex-start; width: fit-content; max-width: 100%; margin: 0 auto; }
+  .col { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 28px; text-align: center; min-width: 0; flex: 0 1 auto; }
+  .col h3 { margin: 0 0 14px; font-size: 12px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  #summary { max-width: 900px; margin: 0 auto 16px; padding: 10px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; }
+  #summary summary { cursor: pointer; font-weight: 650; }
+  .facts-body { display: flex; flex-wrap: wrap; gap: 6px 28px; align-items: flex-start; margin-top: 8px; }
+  #summary details { border-top: 0; max-height: none; overflow: visible; }
+  #summary table { border-collapse: collapse; width: auto; }
+  #summary td, #summary th { padding: 2px 14px 2px 0; text-align: left; vertical-align: top; border-top: 0; width: auto; color: var(--ink); }
+  #summary th { color: var(--muted); font-weight: 600; }
+  #summary table.facts td + td { font-variant-numeric: tabular-nums; }
+  #summary table.head td:first-child { color: var(--muted); }
+  #summary .hint, #summary .tools { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+  #summary .tools b { color: var(--ink); }
+  #summary .first { flex: 1 1 260px; }
+  #summary .first ol { margin: 4px 0 0; padding-left: 20px; }
+  #summary .first li { cursor: pointer; }
+  #summary .first li:hover { color: var(--accent); }
+  #summary .first li span { color: var(--muted); }
+  #summary:empty { display: none; }
+  .panel-head { flex-wrap: wrap; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { height: 30px; }
+  #out:empty { display: none; }
+  #out svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  #out.zoomed { max-width: none; }
+  #out.zoomed svg { max-width: none; }
+  #err { color: #b42318; white-space: pre-wrap; font: 12px/1.5 Consolas, monospace; max-width: 640px; margin: 12px auto 0; }
+  #err:not(:empty) { background: #fef3f2; border: 1px solid #fecdca; border-radius: 10px; padding: 10px 12px; }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--thumb); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color: #b3b8c6; }
+
+  @media (max-width: 800px) {
+    main { flex-direction: column; }
+    #left { width: 100%; max-width: none; height: auto; max-height: 62%; overflow: auto; flex-shrink: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+    #src { flex: none; height: 150px; }
+    details { max-height: none; overflow: visible; }
+    #right { padding: 14px; }
+    .col { padding: 16px; }
+    #out.compare { flex-direction: column; align-items: center; }
+    .brand p, .sep { display: none; }
+    /* Narrow window: menus hang from the whole toolbar so they never run off the edge. */
+    .tools { position: relative; }
+    .tools .menu { position: static; }
+    .tools .menu-list { right: auto; left: 0; top: calc(100% + 6px); max-width: 100%; }
+  }
+
+  .menu { position: relative; }
+  .menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; display: flex; flex-direction: column; gap: 2px; min-width: 210px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .menu-list[hidden] { display: none; }
+  .menu-list button { border-color: transparent; background: transparent; text-align: left; white-space: nowrap; }
+  .menu-list button:hover { background: var(--hover); border-color: transparent; }
+  .menu-list button[aria-pressed="true"] { background: transparent; color: var(--ink); }
+  .menu-list button[aria-pressed="true"]::after { content: " ✓"; color: var(--accent); }
+  #summary summary .brief { font-weight: 400; color: var(--muted); margin-left: 8px; }
+  #summary details[open] .brief { display: none; }
+  button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-dark); }
+  #ai { flex-shrink: 0; border-top: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .ai-row { display: flex; gap: 6px; }
+  .ai-row input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 13px; }
+  .ai-row input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .ai-row button { height: 32px; flex-shrink: 0; }
+  #aiMic { width: 36px; padding: 0; display: grid; place-items: center; }
+  #aiMic.live, #aiMic.live:hover { background: #d92d20; border-color: #d92d20; color: #fff; animation: micPulse 1.4s ease-in-out infinite; }
+  @keyframes micPulse { 50% { box-shadow: 0 0 0 5px rgba(217, 45, 32, .25); } }
+  @media (max-width: 800px) {
+    /* Phone: the sentence gets its own row, the buttons are big enough for a thumb. */
+    .ai-row { flex-wrap: wrap; }
+    .ai-row input { flex-basis: 100%; height: 40px; font-size: 16px; }
+    .ai-row button { height: 40px; }
+    #aiMic { width: 56px; }
+    #src { font-size: 16px; }
+  }
+  .ai-note, #aiMsg { font-size: 12px; color: var(--muted); }
+  #aiMsg:empty { display: none; }
+  #aiMsg.bad { color: var(--warn); }
+  #checks { flex-shrink: 0; max-height: 132px; overflow: auto; border-top: 1px solid var(--line); padding: 6px 10px; }
+  #checks:empty { display: none; }
+  .check { display: block; width: 100%; height: auto; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; text-align: left; font-size: 12px; line-height: 1.4; color: var(--warn); }
+  .check::before { content: "⚠  "; }
+  .check.more { color: var(--muted); }
+  .check.more::before { content: ""; }
+  #out g.node { cursor: grab; touch-action: none; }
+  #out svg { user-select: none; -webkit-user-select: none; }
+  #out.dragging, #out.dragging g.node { cursor: grabbing; }
+  #out.dragging svg { overflow: visible; }
+  .menu-list button:disabled { opacity: .45; cursor: default; }
+  #out g.node.hl { filter: drop-shadow(0 0 5px var(--accent)) drop-shadow(0 0 1px var(--accent)); }
+  .page-head { font: 700 13px "Segoe UI", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #667085; height: 8mm; }
+  #printArea { display: none; }
+  @media print {
+    html, body { height: auto; background: #fff; }
+    body.printing > header, body.printing > main { display: none; }
+    body.printing #printArea { display: block; }
+    #printArea .page { break-after: page; display: flex; flex-direction: column; align-items: center; }
+    #printArea .page:last-child { break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="6.5" y="1.5" width="7" height="4" rx="1.2"/><path d="M10 5.5v2.5M10 8l3.2 2.6L10 13.2 6.8 10.6z M10 13.2v1.8"/><rect x="6.5" y="15" width="7" height="3.5" rx="1.2"/>
+      </svg>
+    </span>
+    <div><h1>Text → Flowchart</h1><p data-i18n="sub"></p></div>
+  </div>
+  <div class="tools">
+    <select id="dir" data-i18n-title="dirTitle">
+      <option value="TD" data-i18n="dirTD"></option>
+      <option value="LR" data-i18n="dirLR"></option>
+    </select>
+    <span class="sep"></span>
+    <button id="open" class="ghost" data-i18n="open" data-i18n-title="openTitle"></button>
+    <button id="save" class="ghost" data-i18n="save" data-i18n-title="saveTitle"></button>
+    <input type="file" id="file" accept=".txt,text/plain" hidden>
+    <span class="sep"></span>
+    <button id="lang" class="ghost" title="Sprache / Language"></button>
+    <div class="menu">
+      <button id="moreBtn" class="ghost" aria-haspopup="true" aria-expanded="false"><span data-i18n="moreBtn"></span> ▾</button>
+      <div id="moreMenu" class="menu-list" hidden>
+        <button id="nums" data-i18n="nums" data-i18n-title="numsTitle"></button>
+        <button id="zoom" data-i18n-title="zoomTitle"></button>
+        <button id="resetLayout" data-i18n="resetLayout" data-i18n-title="resetLayoutTitle"></button>
+        <button id="theme"></button>
+        <button id="example" data-i18n="example"></button>
+        <button id="prompt" data-i18n="prompt" data-i18n-title="promptTitle"></button>
+        <button id="copy" data-i18n="copy"></button>
+      </div>
+    </div>
+    <div class="menu">
+      <button id="exportBtn" class="primary" aria-haspopup="true" aria-expanded="false"><span data-i18n="export"></span> ▾</button>
+      <div id="exportMenu" class="menu-list" hidden>
+        <button id="drawio" data-i18n="drawio"></button>
+        <button id="svg" data-i18n="svg"></button>
+        <button id="png" data-i18n="png"></button>
+        <button id="print" data-i18n="print"></button>
+        <button id="book" data-i18n="book"></button>
+        <button id="share" data-i18n="share"></button>
+      </div>
+    </div>
+  </div>
+</header>
+<main>
+  <div id="left">
+    <div class="panel-head"><div class="tabs"><button id="tabAsis" data-i18n="tabAsis"></button><button id="tabTobe" data-i18n="tabTobe"></button><button id="cmp" class="ghost" data-i18n="cmp" data-i18n-title="cmpTitle"></button></div><span id="status"></span></div>
+    <textarea id="src" spellcheck="false"></textarea>
+    <div id="ai">
+      <div class="ai-row"><input id="aiIn" type="text" autocomplete="off"><button id="aiMic" class="ghost" data-i18n-title="micTitle" aria-pressed="false" aria-label="Mikrofon / Microphone"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button><button id="aiSend" class="primary" data-i18n="aiSend"></button><button id="aiUndo" class="ghost" data-i18n="aiUndo" hidden></button><button id="aiKey" class="ghost" data-i18n="aiKey" data-i18n-title="aiKeyTitle"></button></div>
+      <div id="aiKeyBox" hidden><div class="ai-row"><input id="aiKeyIn" type="password" autocomplete="off"><button id="aiKeySave" data-i18n="aiKeySave"></button></div><div class="ai-note" data-i18n="aiKeyNote"></div></div>
+      <div id="aiMsg"></div>
+    </div>
+    <div id="checks"></div>
+    <details>
+      <summary data-i18n="help"></summary>
+      <div class="body" id="helpBody"></div>
+    </details>
+    <details>
+      <summary data-i18n="codeTitle"></summary>
+      <div class="body"><pre id="code"></pre></div>
+    </details>
+  </div>
+  <div id="right"><div id="summary"></div><div id="out"></div><div id="err"></div></div>
+</main>
+<div id="printArea"></div>
+
+<!-- Local copy first (works offline); falls back to the CDN if the file is missing. -->
+<script src="mermaid.min.js"></script>
+<script>window.mermaid || document.write('<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"><\/script>');</script>
+<script>
+const EXAMPLES = {
+en: `# Order handling
+trigger: Customer sends an order
+output: Goods delivered and paid
+volume: 120
+
+Sales:
+Customer order received
+Enter order in the system | tool: SAP | time: 8 min
+Is the customer new?
+yes: Create customer account
+no:
+
+Warehouse:
+Check stock | tool: SAP | time: 2 min
+problem: Stock in SAP is often wrong
+Goods in stock?
+no: Order from supplier -> Wait for delivery | wait: 5 d | freq: 20 -> back to Check stock
+! Pick and pack goods | tool: Paper | time: 15 min
+Quality check passed?
+no: back to Pick and pack goods
+
+Shipping:
+! Print delivery note | tool: Paper | time: 5 min | signed by hand
+Hand over to carrier
+
+Accounting:
+Send invoice | tool: Excel | time: 10 min | wait: 2 d
+Payment received within 30 days?
+no: ! Send reminder | tool: Paper | time: 10 min | freq: 15 -> back to Payment received within 30 days
+problem: Reminders are often forgotten
+Close order
+`,
+de: `# Auftragsabwicklung
+auslöser: Kunde schickt eine Bestellung
+ergebnis: Ware geliefert und bezahlt
+menge: 120
+
+Verkauf:
+Kundenauftrag eingegangen
+Auftrag im System erfassen | tool: SAP | zeit: 8 min
+Ist der Kunde neu?
+ja: Kundenkonto anlegen
+nein:
+
+Lager:
+Bestand prüfen | tool: SAP | zeit: 2 min
+Problem: Bestand im SAP stimmt oft nicht
+Ware an Lager?
+nein: Beim Lieferanten bestellen -> Auf Lieferung warten | warten: 5 Tg | freq: 20 -> zurück zu Bestand prüfen
+! Ware rüsten und verpacken | tool: Papier | zeit: 15 min
+Qualitätskontrolle bestanden?
+nein: zurück zu Ware rüsten und verpacken
+
+Versand:
+! Lieferschein drucken | tool: Papier | zeit: 5 min | von Hand unterschrieben
+An Spediteur übergeben
+
+Buchhaltung:
+Rechnung senden | tool: Excel | zeit: 10 min | warten: 2 Tg
+Zahlung innert 30 Tagen erhalten?
+nein: ! Mahnung senden | tool: Papier | zeit: 10 min | freq: 15 -> zurück zu Zahlung innert 30 Tagen erhalten
+Problem: Mahnungen gehen oft vergessen
+Auftrag abschliessen
+`
+};
+
+const AI_PROMPTS = {
+en: `Convert the process description below into this plain-text flowchart format. Output only the converted text, nothing else.
+
+Rules of the format:
+- One step per line, in order. Keep each step short (verb + object).
+- A line ending in "?" is a decision. Directly below it, write its branches as "yes: ..." and "no: ..." (or "> Label: ..." for other options).
+- Inside a branch, chain several steps with " -> ". A branch automatically rejoins the next step unless it ends with "end" or a jump.
+- Jump to an existing step with "back to <exact step text>" or "go to <exact step text>".
+- "end" stops a path.
+- A line ending in ":" (for example "Warehouse:") starts a lane naming who does the following steps.
+- Add notes after the step with " | ", for example "Check stock | SAP MMBE | 2 min" (system, person, duration), only when the description mentions them.
+- Put "! " in front of steps done by hand or on paper (not in any system).
+- Write known problems or complaints on their own line directly under the step, as "problem: ...".
+- First line: "# <process title>".
+
+Process description:
+`,
+de: `Wandle die Prozessbeschreibung unten in dieses Textformat für Flussdiagramme um. Gib nur den umgewandelten Text aus, sonst nichts.
+
+Regeln des Formats:
+- Ein Schritt pro Zeile, in der richtigen Reihenfolge. Jeder Schritt kurz (Objekt + Verb).
+- Eine Zeile, die mit "?" endet, ist eine Entscheidung. Direkt darunter stehen die Zweige als "ja: ..." und "nein: ..." (oder "> Bezeichnung: ..." für andere Optionen).
+- Innerhalb eines Zweigs mehrere Schritte mit " -> " verketten. Ein Zweig führt automatisch zum nächsten Schritt weiter, ausser er endet mit "ende" oder einem Sprung.
+- Sprung zu einem bestehenden Schritt mit "zurück zu <genauer Text des Schritts>" oder "weiter bei <genauer Text des Schritts>".
+- "ende" beendet einen Pfad.
+- Eine Zeile, die mit ":" endet (zum Beispiel "Lager:"), beginnt eine Bahn und nennt, wer die folgenden Schritte ausführt.
+- Notizen mit " | " hinter den Schritt schreiben, zum Beispiel "Bestand prüfen | SAP MMBE | 2 Min." (System, Person, Dauer), nur wenn die Beschreibung sie nennt.
+- "! " vor Schritte setzen, die von Hand oder auf Papier erledigt werden (in keinem System).
+- Bekannte Probleme oder Beschwerden auf eine eigene Zeile direkt unter den Schritt schreiben, als "Problem: ...".
+- Erste Zeile: "# <Titel des Prozesses>".
+
+Prozessbeschreibung:
+`
+};
+
+const T = {
+en: {
+  sub: 'Write the process, get the chart', dirTitle: 'Direction', dirTD: 'Top → down', dirLR: 'Left → right',
+  real: 'Real size', fit: 'Fit to width', zoomTitle: 'Toggle fit to width / real size',
+  resetLayout: 'Reset moved boxes', resetLayoutTitle: 'Put every box you dragged back to its automatic place',
+  dark: 'Dark mode', light: 'Light mode',
+  open: 'Open', openTitle: 'Open a saved process (.txt)', save: 'Save', saveTitle: 'Save the process text as a file',
+  example: 'Load example', prompt: 'Copy AI prompt', promptTitle: 'Copies a prompt you can paste into any AI chat together with rough notes',
+  export: 'Export', drawio: 'draw.io file', svg: 'SVG image', png: 'PNG image', copy: 'Copy Mermaid code',
+  label: 'Your process', placeholder: 'Write one step per line…', help: 'How to write it', codeTitle: 'Mermaid code',
+  status: (n, e, m) => n + ' boxes, ' + e + ' arrows' + (m ? ', ' + m + ' manual' : ''), print: 'Print / PDF', share: 'Copy share link', shareCopied: 'Share link copied',
+  copied: 'Mermaid code copied', promptCopied: 'AI prompt copied: paste it with your notes',
+  replace: 'Replace your text with the example?', pngFail: 'PNG export failed: use SVG instead',
+  cantDraw: 'Could not draw this: ', opened: 'Opened ', start: 'Start', end: 'End',
+  helpHtml: `<table>
+    <tr><td><code>Check stock</code></td><td>One line = one step, connected to the one before.</td></tr>
+    <tr><td><code>In stock?</code></td><td>A line ending in <code>?</code> is a decision.</td></tr>
+    <tr><td><code>yes: Pick goods</code><br><code>no: Order -&gt; Wait</code></td><td>Branches of the decision above (yes/no, or <code>&gt; Any label: …</code>). Use <code>-&gt;</code> for several steps. A branch then rejoins the next step.</td></tr>
+    <tr><td><code>no: back to Check stock</code></td><td>Jump to another step by name (<code>back to</code>, <code>go to</code> or <code>-&gt; name</code>).</td></tr>
+    <tr><td><code>no: Reject -&gt; end</code></td><td><code>end</code> stops that path.</td></tr>
+    <tr><td><code>Warehouse:</code></td><td>A line ending in <code>:</code> starts a lane (who does it) for the steps below.</td></tr>
+    <tr><td><code>Check stock | SAP | 2 min</code></td><td>Notes after <code>|</code> (who, system, time) appear under the step.</td></tr>
+    <tr><td><code>! Fill in paper form</code></td><td>A leading <code>!</code> marks a manual or paper step. It is drawn in red.</td></tr>
+    <tr><td><code>problem: Stock is often wrong</code></td><td>A <code>problem:</code> line marks a pain point on the step above it. It is drawn as an orange note.</td></tr>
+    <tr><td><code>no: back to 2.1</code></td><td>Jumps also work with the step number.</td></tr>
+    <tr><td><code>Check stock | tool: SAP | time: 2 min | wait: 1 d</code></td><td>Details on a step: the tool it uses, work time, waiting time (min, h, d, w) and <code>freq: 40</code> for how often per month. Arrows to another tool are drawn purple and dashed, arrows to another lane orange.</td></tr>
+    <tr><td><code>trigger: Customer sends an order</code></td><td>Directly under the <code># Title</code> line, with no empty line between: <code>trigger:</code>, <code>input:</code>, <code>output:</code>, <code>supplier:</code>, <code>customer:</code> describe the process, <code>volume: 120</code> is cases per month. With a volume, a step's <code>freq:</code> also weights its time: 15 of 120 cases counts as one eighth.</td></tr>
+    <tr><td><code>+ Send invoice by e-mail</code></td><td>A leading <code>+</code> marks an automated step. It is drawn in green. Use it in the <b>Improved</b> tab; <b>Side by side</b> then shows new steps with a thick green border and removed ones faded.</td></tr>
+    <tr><td><code># Title</code>, <code>// note</code></td><td>Title and comments.</td></tr>
+  </table>
+  <p>For draw.io: choose <b>Export → draw.io file</b> and open that file in draw.io. Every box and arrow stays editable.</p>
+  <p>Click a box in the chart to jump to its line in the text.</p>
+  <p>Drag a box with the mouse to move it. Arrows and lanes follow, and the exports keep your arrangement. <b>More → Reset moved boxes</b> brings back the automatic layout.</p>`
+},
+de: {
+  sub: 'Prozess schreiben, Diagramm erhalten', dirTitle: 'Richtung', dirTD: 'Oben → unten', dirLR: 'Links → rechts',
+  real: 'Originalgrösse', fit: 'An Breite anpassen', zoomTitle: 'Zwischen Breite anpassen und Originalgrösse wechseln',
+  resetLayout: 'Verschobene Felder zurücksetzen', resetLayoutTitle: 'Setzt alle von Hand verschobenen Felder an ihren automatischen Platz zurück',
+  dark: 'Dunkel', light: 'Hell',
+  open: 'Öffnen', openTitle: 'Gespeicherten Prozess öffnen (.txt)', save: 'Speichern', saveTitle: 'Prozesstext als Datei speichern',
+  example: 'Beispiel laden', prompt: 'KI-Prompt kopieren', promptTitle: 'Kopiert einen Prompt, den du zusammen mit groben Notizen in einen KI-Chat einfügen kannst',
+  export: 'Exportieren', drawio: 'draw.io-Datei', svg: 'SVG-Bild', png: 'PNG-Bild', copy: 'Mermaid-Code kopieren',
+  label: 'Dein Prozess', placeholder: 'Ein Schritt pro Zeile…', help: 'So schreibst du es', codeTitle: 'Mermaid-Code',
+  status: (n, e, m) => n + ' Felder, ' + e + ' Pfeile' + (m ? ', ' + m + ' manuell' : ''), print: 'Drucken / PDF', share: 'Link zum Teilen kopieren', shareCopied: 'Link kopiert',
+  copied: 'Mermaid-Code kopiert', promptCopied: 'KI-Prompt kopiert: mit deinen Notizen einfügen',
+  replace: 'Deinen Text durch das Beispiel ersetzen?', pngFail: 'PNG-Export fehlgeschlagen: bitte SVG verwenden',
+  cantDraw: 'Das lässt sich nicht zeichnen: ', opened: 'Geöffnet: ', start: 'Start', end: 'Ende',
+  helpHtml: `<table>
+    <tr><td><code>Bestand prüfen</code></td><td>Eine Zeile = ein Schritt, verbunden mit dem vorherigen.</td></tr>
+    <tr><td><code>Ware an Lager?</code></td><td>Eine Zeile, die mit <code>?</code> endet, ist eine Entscheidung.</td></tr>
+    <tr><td><code>ja: Ware rüsten</code><br><code>nein: Bestellen -&gt; Warten</code></td><td>Zweige der Entscheidung darüber (ja/nein oder <code>&gt; Bezeichnung: …</code>). Mit <code>-&gt;</code> mehrere Schritte verketten. Ein Zweig führt danach zum nächsten Schritt weiter.</td></tr>
+    <tr><td><code>nein: zurück zu Bestand prüfen</code></td><td>Sprung zu einem anderen Schritt über seinen Namen (<code>zurück zu</code>, <code>weiter bei</code> oder <code>-&gt; Name</code>).</td></tr>
+    <tr><td><code>nein: Ablehnen -&gt; ende</code></td><td><code>ende</code> beendet diesen Pfad.</td></tr>
+    <tr><td><code>Lager:</code></td><td>Eine Zeile, die mit <code>:</code> endet, beginnt eine Bahn (wer es macht) für die Schritte darunter.</td></tr>
+    <tr><td><code>Bestand prüfen | SAP | 2 Min.</code></td><td>Notizen nach <code>|</code> (wer, System, Dauer) stehen unter dem Schritt.</td></tr>
+    <tr><td><code>! Papierformular ausfüllen</code></td><td>Ein <code>!</code> am Anfang markiert einen manuellen oder Papier-Schritt. Er wird rot gezeichnet.</td></tr>
+    <tr><td><code>Problem: Bestand stimmt oft nicht</code></td><td>Eine Zeile mit <code>Problem:</code> markiert einen Schmerzpunkt am Schritt darüber. Er wird als orange Notiz gezeichnet.</td></tr>
+    <tr><td><code>nein: zurück zu 2.1</code></td><td>Sprünge funktionieren auch mit der Schrittnummer.</td></tr>
+    <tr><td><code>Bestand prüfen | tool: SAP | zeit: 2 min | warten: 1 Tg</code></td><td>Angaben zum Schritt: Werkzeug, Arbeitszeit, Wartezeit (min, h, Tg, w) und <code>freq: 40</code> für die Häufigkeit pro Monat. Pfeile zu einem anderen Werkzeug sind violett gestrichelt, Pfeile in eine andere Bahn orange.</td></tr>
+    <tr><td><code>auslöser: Kunde schickt eine Bestellung</code></td><td>Direkt unter der Zeile <code># Titel</code>, ohne Leerzeile dazwischen: <code>auslöser:</code>, <code>eingang:</code>, <code>ergebnis:</code>, <code>lieferant:</code>, <code>kunde:</code> beschreiben den Prozess, <code>menge: 120</code> sind Fälle pro Monat. Mit einer Menge gewichtet <code>freq:</code> auch die Zeit eines Schritts: 15 von 120 Fällen zählt als ein Achtel.</td></tr>
+    <tr><td><code>+ Rechnung per E-Mail senden</code></td><td>Ein <code>+</code> am Anfang markiert einen automatisierten Schritt. Er wird grün gezeichnet. Im Tab <b>Verbessert</b> verwenden; <b>Nebeneinander</b> zeigt neue Schritte mit dickem grünem Rand und entfernte verblasst.</td></tr>
+    <tr><td><code># Titel</code>, <code>// Notiz</code></td><td>Titel und Kommentare.</td></tr>
+  </table>
+  <p>Für draw.io: <b>Exportieren → draw.io-Datei</b> wählen und die Datei in draw.io öffnen. Alle Felder und Pfeile bleiben bearbeitbar.</p>
+  <p>Klick auf ein Feld im Diagramm springt zur passenden Zeile im Text.</p>
+  <p>Felder lassen sich mit der Maus verschieben. Pfeile und Bahnen ziehen mit, und die Exporte übernehmen die Anordnung. <b>Mehr → Verschobene Felder zurücksetzen</b> stellt die automatische Anordnung wieder her.</p>`
+}
+};
+function L() { return T[lang]; }
+
+const BR   = /^(yes|no|ja|nein|si|sí|oui|non|else|otherwise|sonst)\s*:\s*(.*)$/i;
+// Under a question, natural wording also counts as a branch: "nein dann ende", "no, stop", "ja -> weiter", "nein".
+const BR_LOOSE = /^(yes|no|ja|nein|oui|non)\s*(?:(?:[:,.]|->|=>|→)\s*(?:dann\s+|then\s+)?|\s+(?:dann|then)\s+|$)(.*)$/i;
+const OPT  = /^>\s*([^:]+?)\s*:\s*(.*)$/;
+const JUMP = /^(?:go\s*to|back\s+to|zurück\s+zu|weiter\s+bei)\s+(.+)$/i;
+const END  = /^(end|ende|stop|done|fertig)\.?$/i;
+const CONT = /^(continue|weiter|next)?$/i;
+const OPPOSITE = { yes:'No', no:'Yes', ja:'Nein', nein:'Ja', oui:'Non', non:'Oui', si:'No', 'sí':'No' };
+const norm = s => s.toLowerCase().replace(/[?.!\s]+$/,'').replace(/\s+/g,' ').trim();
+const cap  = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+const PAIN = /^(problem|pain|schmerzpunkt)\s*:\s*(.+)$/i;
+let showNums = localStorage.getItem('flow.nums') !== '0';
+
+// Lines above the first step that describe the process as a whole: "trigger: Customer calls".
+const HEAD = /^(trigger|auslöser|ausloeser|input|eingang|eingabe|output|ergebnis|ausgabe|supplier|lieferant|customer|kunde|volume|menge)\s*:\s*(.+)$/i;
+const HEAD_MAP = { trigger: 'trigger', 'auslöser': 'trigger', ausloeser: 'trigger', input: 'input', eingang: 'input', eingabe: 'input', output: 'output', ergebnis: 'output', ausgabe: 'output', supplier: 'supplier', lieferant: 'supplier', customer: 'customer', kunde: 'customer', volume: 'volume', menge: 'volume' };
+// Details on a step, written as notes: "Check stock | tool: SAP | time: 2 min | wait: 1 d | freq: 40".
+const ATTR = /^(time|zeit|dauer|wait|warten|wartezeit|tool|system|werkzeug|freq|häufigkeit|haeufigkeit)\s*:\s*(.+)$/i;
+// "10", "10 min", "1.5 h", "2 d", "1 w" to minutes; a day is 8 working hours, a week 5 days.
+function minutes(s) {
+  const m = s.trim().match(/^(\d+(?:[.,]\d+)?)\s*([a-zäöü.]*)$/i);
+  if (!m) return null;
+  const u = m[2].toLowerCase().replace(/\./g, ''), v = parseFloat(m[1].replace(',', '.'));
+  const per = /^(|m|min|mins|minute|minuten|minutes)$/.test(u) ? 1 : /^(h|std|stunde|stunden|hour|hours)$/.test(u) ? 60
+    : /^(d|t|tg|tag|tage|day|days)$/.test(u) ? 480 : /^(w|woche|wochen|week|weeks)$/.test(u) ? 2400 : null;
+  return per === null ? null : v * per;
+}
+function fmtTime(min) {
+  const r = v => String(Math.round(v * 10) / 10).replace('.', lang === 'de' ? ',' : '.');
+  return min < 60 ? r(min) + ' min' : min < 480 ? r(min / 60) + ' h' : r(min / 480) + (lang === 'de' ? ' Tg' : ' d');
+}
+
+function parse(src) {
+  const nodes = [], edges = [], lanes = [], jumps = [], warns = [], head = {};
+  const byName = new Map(), laneCount = {};
+  let title = '', lane = null, pending = [], decision = null, endNode = null, curLine = -1, lastNode = null, plain = 0, headOpen = false;
+  const warn = (line, key, arg) => warns.push({ line, key, arg });
+
+  const add = (text, type, ln = lane) => {
+    const n = { id: 'n' + nodes.length, text, type, lane: ln, line: curLine };
+    nodes.push(n);
+    const k = norm(text);
+    if (!byName.has(k)) byName.set(k, n);
+    // Step numbers: lane.step (2.3) when the step has a lane, a plain count otherwise.
+    if (type !== 'term') {
+      if (ln === null) n.num = String(++plain);
+      else { laneCount[ln] = (laneCount[ln] || 0) + 1; n.num = (lanes.indexOf(ln) + 1) + '.' + laneCount[ln]; }
+    }
+    return n;
+  };
+  const link = (srcs, to) => srcs.forEach(s => edges.push({ from: s.from, to, label: s.label }));
+  const getEnd = () => endNode || (endNode = add(L().end, 'term', null));
+  // "! Step | note | note": a leading ! marks a manual step, parts after | are notes shown under it.
+  const makeNode = p => {
+    const manual = /^!/.test(p), auto = /^\+/.test(p);
+    const [text, ...parts] = p.replace(/^[!+]\s*/, '').split(/\s*\|\s*/);
+    const n = add(text, text.endsWith('?') ? 'decision' : 'step');
+    n.manual = manual; n.auto = auto; n.notes = []; n.info = [];
+    // notes: what is drawn under the step; info: the free-text notes only.
+    for (const part of parts.filter(Boolean)) {
+      const a = part.match(ATTR), k = a ? a[1].toLowerCase() : '', v = a ? a[2].trim() : '';
+      const isWork = /^(time|zeit|dauer)$/.test(k), isWait = /^(wait|warten|wartezeit)$/.test(k);
+      const mins = isWork || isWait ? minutes(v) : null;
+      if (isWork && mins !== null) { n.work = mins; n.notes.push('⏱ ' + fmtTime(mins)); }
+      else if (isWait && mins !== null) { n.wait = mins; n.notes.push('⏳ ' + fmtTime(mins)); }
+      else if (/^(tool|system|werkzeug)$/.test(k)) { n.tool = v; n.notes.push('▣ ' + v); }
+      else if (/^(freq|h.+)$/.test(k) && !isNaN(parseFloat(v))) { n.freq = parseFloat(v.replace(',', '.')); n.notes.push(n.freq + '×'); }
+      else { n.notes.push(part); n.info.push(part); }
+    }
+    lastNode = n;
+    return n;
+  };
+
+  const start = add(L().start, 'term', null);
+  pending = [{ from: start.id, label: '' }];
+
+  // Runs "A -> B -> back to C" from the given sources; returns open tails and the last node made.
+  function runChain(text, srcs) {
+    let cur = srcs, last = null, stopped = false;
+    const lead = text.match(/^(?:->|=>|→)\s*(.+)$/);
+    const parts = lead ? ['go to ' + lead[1]] : text.split(/\s*(?:->|=>|→)\s*/);
+    for (const raw of parts) {
+      const p = raw.trim();
+      if (stopped) break;
+      let m;
+      if (CONT.test(p)) continue;
+      if (END.test(p)) { link(cur, getEnd().id); cur = []; last = null; stopped = true; }
+      else if ((m = p.match(JUMP))) { cur.forEach(s => jumps.push({ ...s, name: m[1], line: curLine })); cur = []; last = null; stopped = true; }
+      else {
+        last = makeNode(p);
+        link(cur, last.id);
+        cur = [{ from: last.id, label: '' }];
+      }
+    }
+    return { tails: cur, last };
+  }
+
+  function closeDecision() {
+    if (!decision) return;
+    const used = decision.labels;
+    if (!used.length) pending.push({ from: decision.id, label: '' });
+    else if (used.length === 1 && OPPOSITE[used[0]]) pending.push({ from: decision.id, label: OPPOSITE[used[0]] });
+    decision = null;
+  }
+
+  const lines = src.split(/\r?\n/);
+  for (curLine = 0; curLine < lines.length; curLine++) {
+    let line = lines[curLine].trim();
+    if (!line) { headOpen = false; continue; }
+    if (line.startsWith('//')) continue;
+    // Process info ("trigger: ...") only counts in the block directly under the title, so a step
+    // like "Customer: call back" elsewhere is never mistaken for it.
+    if (line.startsWith('#')) { if (!title) { title = line.replace(/^#+\s*/, ''); headOpen = true; } continue; }
+    line = line.replace(/^(\d+[.)]|[-*•])\s+/, '');
+    let m = headOpen ? line.match(HEAD) : null;
+    if (!m) headOpen = false;
+    if (m) {
+      const k = HEAD_MAP[m[1].toLowerCase()];
+      head[k] = k === 'volume' ? (parseFloat(m[2].replace(',', '.')) || undefined) : m[2].trim();
+      continue;
+    }
+    m = line.match(PAIN);
+    if (m) {
+      // A pain point hangs on the step above it and is not part of the flow.
+      if (!lastNode) { warn(curLine, 'painNoStep'); continue; }
+      const p = { id: 'n' + nodes.length, text: m[2], type: 'pain', lane: lastNode.lane, line: curLine };
+      nodes.push(p);
+      edges.push({ from: lastNode.id, to: p.id, label: '', dotted: true });
+      continue;
+    }
+    m = line.match(BR) || line.match(OPT) || (decision ? line.match(BR_LOOSE) : null);
+    if (m && decision) {
+      decision.labels.push(m[1].toLowerCase());
+      pending.push(...runChain(m[2], [{ from: decision.id, label: cap(m[1]) }]).tails);
+      continue;
+    }
+    if (m) warn(curLine, 'branchNoQuestion');
+    closeDecision();
+    if (/^[^:]{1,40}:$/.test(line) && !/->|=>|→/.test(line)) {
+      lane = line.slice(0, -1).trim();
+      if (!lanes.includes(lane)) lanes.push(lane);
+      continue;
+    }
+    const r = runChain(line, pending);
+    if (r.last && r.last.type === 'decision') { decision = { id: r.last.id, labels: [] }; pending = []; }
+    else pending = r.tails;
+  }
+  closeDecision();
+  if (pending.length) link(pending, getEnd().id);
+
+  for (const j of jumps) {
+    const k = norm(j.name);
+    let t = byName.get(k) || nodes.find(n => n.num === j.name.trim()) || nodes.find(n => n.type !== 'pain' && norm(n.text).includes(k));
+    if (!t) { warn(j.line, 'jumpMissing', j.name); curLine = j.line; t = add(j.name, 'step', null); }
+    edges.push({ from: j.from, to: t.id, label: j.label });
+  }
+
+  // Checks: things that are probably mistakes or gaps in the description.
+  const flow = edges.filter(e => !e.dotted);
+  for (const n of nodes) {
+    if (n.type !== 'step' && n.type !== 'decision') continue;
+    if (lanes.length && n.lane === null) warn(n.line, 'noOwner', n.text);
+    if (!flow.some(e => e.to === n.id)) warn(n.line, 'unreachable', n.text);
+    if (n.type === 'decision' && flow.filter(e => e.from === n.id).length < 2) warn(n.line, 'oneWay', n.text);
+  }
+  warns.sort((a, b) => a.line - b.line);
+  // Handover: the arrow crosses to another lane. Tool switch: the two steps use different tools.
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  // The tool(s) last used on the way to a step; steps without a tool are looked through.
+  const toolsBefore = (n, seen) => {
+    if (seen.has(n.id)) return [];
+    seen.add(n.id);
+    if (n.tool) return [norm(n.tool)];
+    return flow.filter(e => e.to === n.id).flatMap(e => toolsBefore(byId.get(e.from), seen));
+  };
+  for (const e of flow) {
+    const a = byId.get(e.from), b = byId.get(e.to);
+    if (a.type === 'term' || b.type === 'term') continue;
+    e.handover = a.lane !== null && b.lane !== null && a.lane !== b.lane;
+    e.sw = !!b.tool && toolsBefore(a, new Set()).some(t => t !== norm(b.tool));
+  }
+  return { title, nodes, edges, lanes, warns, head };
+}
+
+const esc = s => s.replace(/"/g, '#quot;').replace(/</g, '#lt;').replace(/>/g, '#gt;');
+
+function toMermaid(g, dir, dark = false, marks = null) {
+  const label = n => (showNums && n.num ? n.num + ' ' : '') + esc(n.text) + (n.notes && n.notes.length ? '<br/>' + esc(n.notes.join(' · ')) : '');
+  const shape = n => n.type === 'term'     ? `${n.id}(["${label(n)}"]):::term`
+                   : n.type === 'pain'     ? `${n.id}>"⚠ ${esc(n.text)}"]:::pain`
+                   : n.type === 'decision' ? `${n.id}{"${label(n)}"}:::${n.manual ? 'manual' : 'decision'}`
+                   :                         `${n.id}["${label(n)}"]${n.manual ? ':::manual' : n.auto ? ':::auto' : ''}`;
+  const out = [];
+  if (g.title) out.push('---', 'title: ' + JSON.stringify(g.title), '---');
+  out.push('flowchart ' + dir);
+  g.lanes.forEach((l, i) => {
+    const mine = g.nodes.filter(n => n.lane === l);
+    if (!mine.length) return;
+    out.push(`  subgraph L${i}["${esc(l)}"]`);
+    mine.forEach(n => out.push('    ' + shape(n)));
+    out.push('  end');
+  });
+  g.nodes.filter(n => n.lane === null || !g.lanes.includes(n.lane)).forEach(n => out.push('  ' + shape(n)));
+  g.edges.forEach(e => out.push(e.dotted ? `  ${e.from} -.- ${e.to}` : `  ${e.from} -->${e.label ? `|"${esc(e.label)}"|` : ''} ${e.to}`));
+  g.edges.forEach((e, i) => {
+    if (e.handover || e.sw) out.push(`  linkStyle ${i} stroke:${e.handover ? '#f79009' : '#7a5af8'},stroke-width:3px${e.sw ? ',stroke-dasharray:6 4' : ''}`);
+  });
+  if (marks) {
+    // Side by side: steps that exist only in this version get an extra class on top of their own.
+    const pick = set => g.nodes.filter(n => (n.type === 'step' || n.type === 'decision') && set.has(norm(n.text))).map(n => n.id);
+    const added = marks.added ? pick(marks.added) : [], gone = marks.gone ? pick(marks.gone) : [];
+    if (added.length) out.push('  class ' + added.join(',') + ' added');
+    if (gone.length) out.push('  class ' + gone.join(',') + ' gone');
+    out.push('  classDef added stroke:#12b76a,stroke-width:4px');
+    out.push('  classDef gone stroke-dasharray:6 4,opacity:0.5');
+  }
+  out.push(dark ? '  classDef auto fill:#0f3d2a,stroke:#32d583,color:#d1fadf' : '  classDef auto fill:#d1fadf,stroke:#12b76a,color:#1d2330');
+  if (dark) {
+    out.push('  classDef decision fill:#4a3b12,stroke:#e0b030,color:#fdf3d0');
+    out.push('  classDef term fill:#e6e8f2,stroke:#e6e8f2,color:#161a26');
+    out.push('  classDef manual fill:#4a1d1a,stroke:#f97066,color:#fee4e2');
+    out.push('  classDef pain fill:#3d2a06,stroke:#fdb022,color:#fef0c7,stroke-dasharray:4 3');
+  } else {
+    out.push('  classDef decision fill:#fff4d6,stroke:#d9a400,color:#1d2330');
+    out.push('  classDef term fill:#1d2330,stroke:#1d2330,color:#ffffff');
+    out.push('  classDef manual fill:#fee4e2,stroke:#d92d20,color:#1d2330');
+    out.push('  classDef pain fill:#fff7e6,stroke:#f79009,color:#7a2e0e,stroke-dasharray:4 3');
+  }
+  return out.join('\n');
+}
+
+// Texts for numbers, problems and checks.
+Object.assign(T.en, {
+  moreBtn: 'More', nums: 'Step numbers', numsTitle: 'Show step numbers such as 2.3 in the boxes', lineWord: 'Line', more: n => '… and ' + n + ' more',
+  status: (n, e, m, p) => n + ' boxes, ' + e + ' arrows' + (m ? ', ' + m + ' manual' : '') + (p ? ', ' + p + (p === 1 ? ' problem' : ' problems') : ''),
+  warn: {
+    painNoStep: () => 'This problem has no step above it.',
+    branchNoQuestion: () => 'Branch without a question above it; it is drawn as a normal step.',
+    jumpMissing: a => 'No step is called "' + a + '"; a new box was created.',
+    noOwner: a => '"' + a + '" is in no lane, so nobody owns it.',
+    unreachable: a => 'Nothing leads to "' + a + '".',
+    oneWay: a => 'The decision "' + a + '" has only one way out.'
+  }
+});
+Object.assign(T.de, {
+  moreBtn: 'Mehr', nums: 'Schrittnummern', numsTitle: 'Schrittnummern wie 2.3 in den Feldern anzeigen', lineWord: 'Zeile', more: n => '… und ' + n + ' weitere',
+  status: (n, e, m, p) => n + ' Felder, ' + e + ' Pfeile' + (m ? ', ' + m + ' manuell' : '') + (p ? ', ' + p + (p === 1 ? ' Problem' : ' Probleme') : ''),
+  warn: {
+    painNoStep: () => 'Dieses Problem hat keinen Schritt über sich.',
+    branchNoQuestion: () => 'Zweig ohne Frage darüber; er wird als normaler Schritt gezeichnet.',
+    jumpMissing: a => 'Kein Schritt heisst «' + a + '»; ein neues Feld wurde angelegt.',
+    noOwner: a => '«' + a + '» ist in keiner Bahn, also ist niemand zuständig.',
+    unreachable: a => 'Nichts führt zu «' + a + '».',
+    oneWay: a => 'Die Entscheidung «' + a + '» hat nur einen Ausgang.'
+  }
+});
+
+// Selects a span of the text and scrolls it into view.
+function selectText(a, b) {
+  const box = document.getElementById('src');
+  box.focus(); box.setSelectionRange(a, a); box.blur(); box.focus(); box.setSelectionRange(a, b);
+}
+function selectLine(line) {
+  const lines = document.getElementById('src').value.split('\n');
+  if (lines[line] === undefined) return;
+  let start = 0; for (let i = 0; i < line; i++) start += lines[i].length + 1;
+  selectText(start, start + lines[line].length);
+}
+// Lists the checks under the editor; a click jumps to the line.
+function showChecks(warns) {
+  const box = document.getElementById('checks');
+  box.innerHTML = '';
+  warns.slice(0, 8).forEach(w => {
+    const b = document.createElement('button');
+    b.className = 'check';
+    b.textContent = L().lineWord + ' ' + (w.line + 1) + ': ' + L().warn[w.key](w.arg);
+    b.addEventListener('click', () => { selectLine(w.line); markLine(); });
+    box.appendChild(b);
+  });
+  if (warns.length > 8) { const s = document.createElement('div'); s.className = 'check more'; s.textContent = L().more(warns.length - 8); box.appendChild(s); }
+}
+
+// ---- Today / Improved: two versions of the process, shown alone or side by side.
+const texts = { asis: '', tobe: '' }, graphs = {};
+let active = 'asis', compare = false;
+const MARK = '=== IMPROVED ===';
+const TOBE_EXAMPLES = {
+en: `# Order handling
+trigger: Customer sends an order
+output: Goods delivered and paid
+volume: 120
+
+Sales:
+Customer order received
++ Enter order through web form | tool: SAP
+Is the customer new?
+yes: + Create customer account automatically
+no:
+
+Warehouse:
+Check stock | tool: SAP | time: 1 min
+Goods in stock?
+no: + Order from supplier automatically -> Wait for delivery -> back to Check stock
+Pick and pack goods | tool: Scanner | time: 12 min
+Quality check passed?
+no: back to Pick and pack goods
+
+Shipping:
++ Create delivery note digitally | tool: Tablet | signed on tablet
+Hand over to carrier
+
+Accounting:
++ Send invoice by e-mail | tool: SAP
+Payment received within 30 days?
+no: + Send reminder automatically | tool: SAP | freq: 15 -> back to Payment received within 30 days
+Close order
+`,
+de: `# Auftragsabwicklung
+auslöser: Kunde schickt eine Bestellung
+ergebnis: Ware geliefert und bezahlt
+menge: 120
+
+Verkauf:
+Kundenauftrag eingegangen
++ Auftrag über Webformular erfassen | tool: SAP
+Ist der Kunde neu?
+ja: + Kundenkonto automatisch anlegen
+nein:
+
+Lager:
+Bestand prüfen | tool: SAP | zeit: 1 min
+Ware an Lager?
+nein: + Automatisch beim Lieferanten bestellen -> Auf Lieferung warten -> zurück zu Bestand prüfen
+Ware rüsten und verpacken | tool: Scanner | zeit: 12 min
+Qualitätskontrolle bestanden?
+nein: zurück zu Ware rüsten und verpacken
+
+Versand:
++ Lieferschein digital erstellen | tool: Tablet | Unterschrift auf Tablet
+An Spediteur übergeben
+
+Buchhaltung:
++ Rechnung per E-Mail senden | tool: SAP
+Zahlung innert 30 Tagen erhalten?
+nein: + Mahnung automatisch senden | tool: SAP | freq: 15 -> zurück zu Zahlung innert 30 Tagen erhalten
+Auftrag abschliessen
+`
+};
+const counts = g => ({
+  steps: g.nodes.filter(n => n.type === 'step' || n.type === 'decision').length,
+  manual: g.nodes.filter(n => n.manual).length,
+  auto: g.nodes.filter(n => n.auto).length,
+  pains: g.nodes.filter(n => n.type === 'pain').length
+});
+Object.assign(T.en, {
+  tabAsis: 'Today', tabTobe: 'Improved', cmp: 'Side by side', cmpTitle: 'Show today\'s process and the improved one next to each other',
+  status: (n, e, m, p, a) => n + ' boxes, ' + e + ' arrows' + (m ? ', ' + m + ' manual' : '') + (a ? ', ' + a + ' automated' : '') + (p ? ', ' + p + (p === 1 ? ' problem' : ' problems') : ''),
+  summary: (a, b, gone, added) => 'Today: ' + a.steps + ' steps, ' + a.manual + ' manual, ' + a.pains + ' problems   →   Improved: ' + b.steps + ' steps, ' + b.manual + ' manual, ' + b.pains + ' problems   ·   ' + gone + ' removed, ' + added + ' new, ' + b.auto + ' automated'
+});
+Object.assign(T.de, {
+  tabAsis: 'Heute', tabTobe: 'Verbessert', cmp: 'Nebeneinander', cmpTitle: 'Heutigen und verbesserten Prozess nebeneinander zeigen',
+  status: (n, e, m, p, a) => n + ' Felder, ' + e + ' Pfeile' + (m ? ', ' + m + ' manuell' : '') + (a ? ', ' + a + ' automatisiert' : '') + (p ? ', ' + p + (p === 1 ? ' Problem' : ' Probleme') : ''),
+  summary: (a, b, gone, added) => 'Heute: ' + a.steps + ' Schritte, ' + a.manual + ' manuell, ' + a.pains + ' Probleme   →   Verbessert: ' + b.steps + ' Schritte, ' + b.manual + ' manuell, ' + b.pains + ' Probleme   ·   ' + gone + ' entfernt, ' + added + ' neu, ' + b.auto + ' automatisiert'
+});
+
+function stash() { texts[active] = document.getElementById('src').value; }
+function updateTabs() {
+  document.getElementById('tabAsis').setAttribute('aria-pressed', active === 'asis');
+  document.getElementById('tabTobe').setAttribute('aria-pressed', active === 'tobe');
+  document.getElementById('cmp').setAttribute('aria-pressed', compare);
+}
+// The improved version starts as a copy of today's process.
+function switchTo(v) {
+  stash();
+  if (v === 'tobe' && !texts.tobe.trim()) texts.tobe = texts.asis;
+  active = v;
+  document.getElementById('src').value = texts[v];
+  updateTabs();
+  return render();
+}
+// One file or link carries both versions, separated by a marker line.
+function combined() {
+  stash();
+  return texts.tobe.trim() && texts.tobe !== texts.asis ? texts.asis.replace(/\s*$/, '\n') + '\n' + MARK + '\n' + texts.tobe : texts.asis;
+}
+function loadCombined(s) {
+  const parts = s.replace(/\r\n/g, '\n').split(/^=== (?:IMPROVED|TO-BE|SOLL) ===\n?/m);
+  texts.asis = parts[0].replace(/\s+$/, '\n');
+  texts.tobe = parts[1] || '';
+  active = 'asis';
+  if (!texts.tobe.trim()) compare = false;
+  document.getElementById('src').value = texts.asis;
+  updateTabs();
+}
+// Which steps exist only in one version (matched by their text).
+function diffOf() {
+  const keys = g => new Set(g.nodes.filter(n => n.type === 'step' || n.type === 'decision').map(n => norm(n.text)));
+  const a = keys(graphs.asis), b = keys(graphs.tobe);
+  return { asis: { gone: new Set([...a].filter(k => !b.has(k))) }, tobe: { added: new Set([...b].filter(k => !a.has(k))) } };
+}
+
+const $ = id => document.getElementById(id);
+const src = $('src'), out = $('out'), err = $('err'), statusEl = $('status');
+let code = '', seq = 0, timer, lang = 'en', graph = null;
+
+const LIGHT = { primaryColor: '#e8f0fe', primaryBorderColor: '#2f6fed', primaryTextColor: '#1d2330', lineColor: '#4b5565',
+  clusterBkg: '#f7f8fa', clusterBorder: '#c3c8d2' };
+const DARK = { darkMode: true, background: '#1b1f2e', primaryColor: '#2a3050', primaryBorderColor: '#818cf8', primaryTextColor: '#e6e8f2',
+  textColor: '#e6e8f2', titleColor: '#e6e8f2', lineColor: '#9aa3b8', clusterBkg: '#20253a', clusterBorder: '#3a4160', edgeLabelBackground: '#1b1f2e' };
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+
+// Draws the current text as SVG. The dark variant is only for the screen: copied code and exports are always light.
+async function draw(dark, text = src.value, marks = null) {
+  mermaid.initialize({
+    startOnLoad: false, securityLevel: 'strict', theme: 'base',
+    flowchart: { htmlLabels: false, curve: 'basis', nodeSpacing: 34, rankSpacing: 38, wrappingWidth: 220, padding: 12 },
+    themeVariables: { fontFamily: 'Segoe UI, Arial, sans-serif', ...(dark ? DARK : LIGHT) }
+  });
+  const { svg } = await mermaid.render('g' + (++seq), toMermaid(parse(text), $('dir').value, dark, marks));
+  return svg;
+}
+
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem('flow.theme', t);
+  $('theme').textContent = t === 'dark' ? L().light : L().dark;
+}
+
+function setLang(l) {
+  const prev = lang;
+  lang = T[l] ? l : 'en';
+  localStorage.setItem('flow.lang', lang);
+  document.documentElement.lang = lang;
+  const t = L();
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t[el.dataset.i18n]; });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t[el.dataset.i18nTitle]; });
+  src.placeholder = t.placeholder; $('aiIn').placeholder = t.aiPh; $('aiKeyIn').placeholder = t.aiKeyPh;
+  $('helpBody').innerHTML = t.helpHtml;
+  $('lang').textContent = lang === 'de' ? 'English' : 'Deutsch';
+  $('theme').textContent = isDark() ? t.light : t.dark;
+  $('zoom').textContent = out.classList.contains('zoomed') ? t.fit : t.real;
+  // An untouched example follows the language.
+  if (src.value.trim() === EXAMPLES[prev].trim()) src.value = EXAMPLES[lang];
+}
+
+async function render() {
+  stash();
+  localStorage.setItem('flow.src', texts.asis);
+  localStorage.setItem('flow.tobe', texts.tobe);
+  localStorage.setItem('flow.dir', $('dir').value);
+  const g = graph = graphs[active] = parse(src.value);
+  code = toMermaid(g, $('dir').value);
+  $('code').textContent = code;
+  try {
+    const vers = compare ? ['asis', 'tobe'] : [active];
+    vers.forEach(v => { graphs[v] = parse(texts[v]); });
+    const diff = compare ? diffOf() : null;
+    const svgs = [];
+    for (const v of vers) svgs.push(await draw(isDark(), texts[v], diff && diff[v]));
+    out.innerHTML = '';
+    out.classList.toggle('compare', compare);
+    vers.forEach((v, i) => {
+      const col = document.createElement('div');
+      col.className = 'col'; col.dataset.ver = v;
+      if (compare) { const h3 = document.createElement('h3'); h3.textContent = v === 'asis' ? L().tabAsis : L().tabTobe; col.appendChild(h3); }
+      col.insertAdjacentHTML('beforeend', svgs[i]);
+      out.appendChild(col);
+    });
+    applyAllMoves();
+    showFacts(vers, diff);
+    err.textContent = '';
+    const c = counts(g);
+    statusEl.textContent = L().status(g.nodes.length - c.pains, g.edges.length - c.pains, c.manual, c.pains, c.auto);
+    showChecks(g.warns);
+    if (document.activeElement === src) markLine();
+  } catch (e) {
+    document.querySelectorAll('body > [id^="dg"]').forEach(el => el.remove());
+    err.textContent = L().cantDraw + (e.message || e);
+  }
+}
+const schedule = () => { clearTimeout(timer); timer = setTimeout(render, 250); };
+
+function flash(msg) { statusEl.textContent = msg; setTimeout(render, 1500); }
+function download(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// Renders the light chart off screen at 1:1 so its boxes can be measured.
+async function lightSvg(text = src.value, marks = null) {
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden';
+  holder.innerHTML = await draw(false, text, marks);
+  document.body.appendChild(holder);
+  const el = holder.querySelector('svg');
+  const vb = el.viewBox.baseVal;
+  el.removeAttribute('style');
+  el.setAttribute('width', vb.width); el.setAttribute('height', vb.height);
+  el.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  // Boxes moved by hand keep their place in every export.
+  applyMoves(el, parse(text), text === src.value || text === texts[active] ? active : text === texts.tobe ? 'tobe' : 'asis');
+  el.querySelectorAll('[data-o]').forEach(x => x.removeAttribute('data-o')); el.removeAttribute('data-o');
+  el.setAttribute('width', vb.width); el.setAttribute('height', vb.height);
+  return { holder, el, x: vb.x, y: vb.y, w: vb.width, h: vb.height };
+}
+async function svgText() {
+  if (!out.querySelector('svg')) return null;
+  if (compare) return bothSvg();
+  const s = await lightSvg();
+  const text = new XMLSerializer().serializeToString(s.el);
+  s.holder.remove();
+  return { text, w: s.w, h: s.h };
+}
+
+// Side by side: one picture with today's chart on the left and the improved one on the right,
+// new and removed steps marked as on screen.
+async function bothSvg() {
+  stash();
+  const diff = diffOf(), PAD = 24, TOP = 48, parts = [];
+  let x = PAD, h = 0;
+  for (const v of ['asis', 'tobe']) {
+    const s = await lightSvg(texts[v], diff[v]);
+    s.el.setAttribute('x', x); s.el.setAttribute('y', TOP);
+    parts.push('<text x="' + (x + s.w / 2) + '" y="30" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#667085">' +
+      hx((v === 'asis' ? L().fToday : L().fNew).toUpperCase()) + '</text>' + new XMLSerializer().serializeToString(s.el));
+    s.holder.remove();
+    x += s.w + PAD * 2; h = Math.max(h, s.h);
+  }
+  const w = x - PAD, H = h + TOP + PAD;
+  return { w, h: H, text: '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + H + '" viewBox="0 0 ' + w + ' ' + H + '"><rect width="100%" height="100%" fill="#ffffff"/>' + parts.join('') + '</svg>' };
+}
+
+// An editable draw.io file; side by side gives one page per version.
+async function drawioXml() {
+  stash();
+  const pages = compare
+    ? [await drawioDiagram(texts.asis, 'asis', L().fToday), await drawioDiagram(texts.tobe, 'tobe', L().fNew)]
+    : [await drawioDiagram(src.value, 'flow', parse(src.value).title || 'Flowchart')];
+  return '<mxfile host="app.diagrams.net">' + pages.join('') + '</mxfile>';
+}
+// Builds one draw.io page, reusing the positions Mermaid worked out.
+async function drawioDiagram(text, id, name) {
+  const g = parse(text);
+  const s = await lightSvg(text);
+  const o = s.el.getBoundingClientRect();
+  const box = el => { const r = el.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
+  const pos = {}, lanePos = {};
+  s.el.querySelectorAll('g.node').forEach(el => { const m = el.id.match(/flowchart-(n\d+)-\d+$/); if (m) pos[m[1]] = box(el.querySelector('rect, polygon, path') || el); });
+  s.el.querySelectorAll('g.cluster').forEach(el => { const m = el.id.match(/(L\d+)$/); if (m) lanePos[m[1]] = box(el.querySelector('rect') || el); });
+  s.holder.remove();
+
+  const x = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const h = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const geo = b => `<mxGeometry x="${Math.round(b.x)}" y="${Math.round(b.y)}" width="${Math.round(b.w)}" height="${Math.round(b.h)}" as="geometry"/>`;
+  const STYLE = {
+    step: 'rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#e8f0fe;strokeColor=#2f6fed;fontColor=#1d2330;',
+    decision: 'rhombus;whiteSpace=wrap;html=1;fillColor=#fff4d6;strokeColor=#d9a400;fontColor=#1d2330;',
+    term: 'rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#1d2330;strokeColor=#1d2330;fontColor=#ffffff;',
+    lane: 'rounded=0;whiteSpace=wrap;html=1;fillColor=#f7f8fa;strokeColor=#c3c8d2;fontColor=#1d2330;verticalAlign=top;fontStyle=1;container=1;collapsible=0;',
+    edge: 'edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#4b5565;fontColor=#1d2330;labelBackgroundColor=#ffffff;',
+    pain: 'shape=note;size=12;whiteSpace=wrap;html=1;dashed=1;fillColor=#fff7e6;strokeColor=#f79009;fontColor=#7a2e0e;',
+    dotted: 'html=1;dashed=1;endArrow=none;strokeColor=#f79009;',
+    title: 'text;html=1;align=center;verticalAlign=middle;fontSize=16;fontStyle=1;fontColor=#1d2330;'
+  };
+  const cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>'];
+  if (g.title) cells.push(`<mxCell id="title" value="${x(g.title)}" style="${STYLE.title}" vertex="1" parent="1">${geo({ x: 0, y: -10, w: s.w, h: 30 })}</mxCell>`);
+  g.lanes.forEach((l, i) => {
+    const b = lanePos['L' + i];
+    if (b) cells.push(`<mxCell id="L${i}" value="${x(l)}" style="${STYLE.lane}" vertex="1" parent="1">${geo(b)}</mxCell>`);
+  });
+  g.nodes.forEach((n, i) => {
+    let b = pos[n.id] || { x: 40, y: 40 + i * 90, w: 180, h: 50 };
+    const li = g.lanes.indexOf(n.lane), lb = lanePos['L' + li];
+    let parent = '1';
+    if (lb) { parent = 'L' + li; b = { ...b, x: b.x - lb.x, y: b.y - lb.y }; }
+    const html = (n.type === 'pain' ? '⚠ ' : '') + (showNums && n.num && n.type !== 'pain' ? '<b>' + n.num + '</b> ' : '') + h(n.text) + (n.notes && n.notes.length ? '<br><i style="font-size:10px">' + h(n.notes.join(' · ')) + '</i>' : '');
+    const style = STYLE[n.type] + (n.manual ? 'fillColor=#fee4e2;strokeColor=#d92d20;' : '') + (n.auto ? 'fillColor=#d1fadf;strokeColor=#12b76a;' : '');
+    cells.push(`<mxCell id="${n.id}" value="${x(html)}" style="${style}" vertex="1" parent="${parent}">${geo(b)}</mxCell>`);
+  });
+  g.edges.forEach((e, i) => cells.push(
+    `<mxCell id="e${i}" value="${x(e.label)}" style="${e.dotted ? STYLE.dotted : STYLE.edge + (e.handover ? 'strokeColor=#f79009;strokeWidth=3;' : e.sw ? 'strokeColor=#7a5af8;strokeWidth=3;' : '') + (e.sw ? 'dashed=1;' : '')}" edge="1" parent="1" source="${e.from}" target="${e.to}"><mxGeometry relative="1" as="geometry"/></mxCell>`));
+  return `<diagram id="${id}" name="${x(name)}">` +
+    `<mxGraphModel dx="800" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" math="0" shadow="0"><root>` +
+    cells.join('') + `</root></mxGraphModel></diagram>`;
+}
+
+const fileBase = () => (parse(src.value).title || 'flowchart').replace(/[^\p{L}\p{N}_\- ]+/gu, '').trim() || 'flowchart';
+
+// Two drop-down menus (More, Export); opening one closes the other, any click outside closes both.
+const MENUS = [[$('exportBtn'), $('exportMenu')], [$('moreBtn'), $('moreMenu')]];
+const showMenu = (on, which = null) => MENUS.forEach(([btn, list]) => { const open = on && list === which; list.hidden = !open; btn.setAttribute('aria-expanded', open); });
+MENUS.forEach(([btn, list]) => btn.addEventListener('click', e => { e.stopPropagation(); showMenu(list.hidden, list); }));
+document.addEventListener('click', () => showMenu(false));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') showMenu(false); });
+
+src.addEventListener('input', schedule);
+$('dir').addEventListener('change', render);
+$('zoom').addEventListener('click', () => { $('zoom').textContent = out.classList.toggle('zoomed') ? L().fit : L().real; });
+$('copy').addEventListener('click', async () => { await navigator.clipboard.writeText(code); flash(L().copied); });
+$('prompt').addEventListener('click', async () => { await navigator.clipboard.writeText(AI_PROMPTS[lang]); flash(L().promptCopied); });
+$('example').addEventListener('click', () => { if (!src.value.trim() || confirm(L().replace)) { src.value = (active === 'tobe' ? TOBE_EXAMPLES : EXAMPLES)[lang]; render(); } });
+$('nums').setAttribute('aria-pressed', showNums);
+$('nums').addEventListener('click', () => { showNums = !showNums; localStorage.setItem('flow.nums', showNums ? '1' : '0'); $('nums').setAttribute('aria-pressed', showNums); render(); });
+$('theme').addEventListener('click', () => { setTheme(isDark() ? 'light' : 'dark'); render(); });
+$('lang').addEventListener('click', () => { setLang(lang === 'de' ? 'en' : 'de'); render(); });
+$('save').addEventListener('click', () => download(fileBase() + '.txt', new Blob([combined()], { type: 'text/plain;charset=utf-8' })));
+$('open').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  loadCombined(await f.text()); e.target.value = '';
+  await render(); flash(L().opened + f.name);
+});
+$('drawio').addEventListener('click', async () => download(fileBase() + '.drawio', new Blob([await drawioXml()], { type: 'application/xml' })));
+// Print / PDF: light chart only. A chart that fits is printed on one page; a long one is cut between boxes
+// and continued on further pages so it stays readable. "Save as PDF" in the print dialog makes the PDF.
+$('print').addEventListener('click', async () => {
+  if (!out.querySelector('svg')) return;
+  stash();
+  const area = $('printArea');
+  area.innerHTML = '';
+  // Side by side prints today's chart first, then the improved one, each under its own heading.
+  const diff = compare ? diffOf() : null, HEAD_MM = compare ? 12 : 0;
+  let wide = null;
+  for (const v of compare ? ['asis', 'tobe'] : [active]) {
+  const s = await lightSvg(texts[v], diff && diff[v]);
+  const o = s.el.getBoundingClientRect();
+  if (wide === null) wide = s.w > s.h;
+  const MM = 96 / 25.4;
+  const pageW = (wide ? 273 : 186) * MM, pageH = ((wide ? 186 : 273) - HEAD_MM) * MM;
+  const along = wide ? s.w : s.h, across = wide ? s.h : s.w;
+  let scale = Math.min(1, (wide ? pageH : pageW) / across);
+  let pageLen = (wide ? pageW : pageH) / scale;
+  const pages = [];
+  if (along <= pageLen * 1.35) {
+    scale = Math.min(1, pageW / s.w, pageH / s.h);
+    pages.push([0, along]);
+  } else {
+    // Possible cuts: the middle of every gap between boxes along the long side.
+    const spans = [...s.el.querySelectorAll('g.node')].map(el => { const r = el.getBoundingClientRect(); return wide ? [r.left - o.left, r.right - o.left] : [r.top - o.top, r.bottom - o.top]; }).sort((p, q) => p[0] - q[0]);
+    const cuts = []; let end = -Infinity;
+    for (const [a, b] of spans) { if (end > -Infinity && a > end) cuts.push((a + end) / 2); end = Math.max(end, b); }
+    let start = 0;
+    while (along - start > pageLen) {
+      const ok = cuts.filter(c => c > start + pageLen * 0.4 && c <= start + pageLen);
+      const cut = ok.length ? ok[ok.length - 1] : start + pageLen;
+      pages.push([start, cut]); start = cut;
+    }
+    pages.push([start, along]);
+  }
+  for (const [a, b] of pages) {
+    const c = s.el.cloneNode(true), len = b - a;
+    c.setAttribute('viewBox', wide ? `${s.x + a} ${s.y} ${len} ${s.h}` : `${s.x} ${s.y + a} ${s.w} ${len}`);
+    c.setAttribute('width', (wide ? len : s.w) * scale);
+    c.setAttribute('height', (wide ? s.h : len) * scale);
+    const page = document.createElement('div'); page.className = 'page';
+    if (compare) { const h = document.createElement('div'); h.className = 'page-head'; h.textContent = (v === 'asis' ? L().fToday : L().fNew) + (pages.length > 1 ? ' · ' + (pages.findIndex(p => p[0] === a) + 1) + '/' + pages.length : ''); page.appendChild(h); }
+    page.appendChild(c); area.appendChild(page);
+  }
+  s.holder.remove();
+  }
+  const rule = document.createElement('style');
+  rule.textContent = `@page { size: A4 ${wide ? 'landscape' : 'portrait'}; margin: 10mm; }`;
+  document.head.appendChild(rule);
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); area.innerHTML = ''; rule.remove(); removeEventListener('afterprint', done); };
+  addEventListener('afterprint', done);
+  window.print();
+});
+
+// Share link: the whole text travels in the part of the address after #, which is never sent to a server.
+async function pack(text) {
+  let bytes = new TextEncoder().encode(text), tag = 'u';
+  if (window.CompressionStream) {
+    bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    tag = 'z';
+  }
+  let bin = ''; bytes.forEach(v => { bin += String.fromCharCode(v); });
+  return tag + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function unpack(p) {
+  let bytes = Uint8Array.from(atob(p.slice(1).replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0));
+  if (p[0] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  return new TextDecoder().decode(bytes);
+}
+const shareUrl = async () => location.href.split('#')[0] + '#p=' + await pack(combined()) + '&l=' + lang + '&d=' + $('dir').value;
+$('share').addEventListener('click', async () => { await navigator.clipboard.writeText(await shareUrl()); flash(L().shareCopied); });
+
+// ---- Moving boxes by hand
+// A dragged box keeps its distance from the automatic position. The distances are stored per version and
+// direction under the step's text, so they survive edits elsewhere in the text.
+let moves = {};
+try { moves = JSON.parse(localStorage.getItem('flow.moves') || '{}') || {}; } catch (e) { moves = {}; }
+const moveSlot = v => v + ':' + $('dir').value;
+const moveKey = n => n.type + ':' + norm(n.text);
+const hasMoves = () => Object.values(moves).some(s => Object.keys(s).length);
+function saveMoves() {
+  for (const k in moves) if (!Object.keys(moves[k]).length) delete moves[k];
+  localStorage.setItem('flow.moves', JSON.stringify(moves));
+  $('resetLayout').disabled = !hasMoves();
+}
+// An arrow between two boxes: leaves and enters at the middle of the facing sides.
+function routeBetween(a, b) {
+  const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
+  let p1, p2, c1, c2;
+  if (Math.abs(by - ay) >= Math.abs(bx - ax)) {
+    const s = by >= ay ? 1 : -1;
+    p1 = [ax, s > 0 ? a.y + a.h : a.y]; p2 = [bx, s > 0 ? b.y : b.y + b.h];
+    const c = Math.max(24, Math.abs(p2[1] - p1[1]) / 2);
+    c1 = [p1[0], p1[1] + s * c]; c2 = [p2[0], p2[1] - s * c];
+  } else {
+    const s = bx >= ax ? 1 : -1;
+    p1 = [s > 0 ? a.x + a.w : a.x, ay]; p2 = [s > 0 ? b.x : b.x + b.w, by];
+    const c = Math.max(24, Math.abs(p2[0] - p1[0]) / 2);
+    c1 = [p1[0] + s * c, p1[1]]; c2 = [p2[0] - s * c, p2[1]];
+  }
+  const f = v => Math.round(v * 10) / 10;
+  return { d: 'M' + f(p1[0]) + ',' + f(p1[1]) + 'C' + f(c1[0]) + ',' + f(c1[1]) + ' ' + f(c2[0]) + ',' + f(c2[1]) + ' ' + f(p2[0]) + ',' + f(p2[1]),
+    mid: [(p1[0] + 3 * c1[0] + 3 * c2[0] + p2[0]) / 8, (p1[1] + 3 * c1[1] + 3 * c2[1] + p2[1]) / 8] };
+}
+// Applies the stored distances to one drawn chart: boxes, their arrows and labels, lanes, picture size.
+// While a box is being dragged the picture size stays as it is (fit = false), so nothing jumps under the mouse.
+function applyMoves(svg, g, ver, fit = true) {
+  const set = moves[moveSlot(ver)] || {};
+  const keep = (el, names) => { if (!el.dataset.o) el.dataset.o = JSON.stringify(Object.fromEntries(names.map(a => [a, el.getAttribute(a)]))); };
+  [svg, ...svg.querySelectorAll('[data-o]')].forEach(el => {
+    if (!el.dataset.o || (el === svg && !fit)) return;
+    const o = JSON.parse(el.dataset.o);
+    for (const k in o) { if (o[k] === null) el.removeAttribute(k); else el.setAttribute(k, o[k]); }
+    el.removeAttribute('data-o');
+  });
+  const nodeEl = {}, off = {};
+  svg.querySelectorAll('g.node').forEach(el => { const m = el.id.match(/flowchart-(n\d+)-\d+$/); if (m) nodeEl[m[1]] = el; });
+  g.nodes.forEach(n => { const d = set[moveKey(n)]; if (d && nodeEl[n.id] && (d[0] || d[1])) off[n.id] = d; });
+  if (!Object.keys(off).length) return;
+  for (const id in off) {
+    const el = nodeEl[id];
+    keep(el, ['transform']);
+    el.setAttribute('transform', 'translate(' + off[id][0] + ',' + off[id][1] + ') ' + (el.getAttribute('transform') || ''));
+  }
+  // The box of a node, measured in the coordinates of another element.
+  const boxIn = (el, ref) => {
+    const r = (el.querySelector('rect, polygon, path') || el).getBoundingClientRect(), m = ref.getScreenCTM().inverse();
+    const p = new DOMPoint(r.left, r.top).matrixTransform(m), q = new DOMPoint(r.right, r.bottom).matrixTransform(m);
+    return { x: p.x, y: p.y, w: q.x - p.x, h: q.y - p.y };
+  };
+  const seen = {};
+  g.edges.forEach(e => {
+    const pair = e.from + '_' + e.to, i = seen[pair] = (seen[pair] === undefined ? 0 : seen[pair] + 1);
+    if (!off[e.from] && !off[e.to]) return;
+    const id = 'L_' + pair + '_' + i, p = svg.querySelector('path[data-id="' + id + '"]');
+    if (!p || !nodeEl[e.from] || !nodeEl[e.to]) return;
+    const r = routeBetween(boxIn(nodeEl[e.from], p), boxIn(nodeEl[e.to], p));
+    keep(p, ['d']); p.setAttribute('d', r.d);
+    const lab = svg.querySelector('g.label[data-id="' + id + '"]'), holder = lab && lab.parentNode;
+    if (holder && holder.getAttribute('transform')) { keep(holder, ['transform']); holder.setAttribute('transform', 'translate(' + r.mid[0] + ',' + r.mid[1] + ')'); }
+  });
+  // A lane follows its boxes.
+  g.lanes.forEach((l, i) => {
+    const mine = g.nodes.filter(n => n.lane === l && nodeEl[n.id]);
+    if (!mine.some(n => off[n.id])) return;
+    const c = svg.querySelector('g.cluster[id$="-L' + i + '"]'), rect = c && c.querySelector('rect'), label = c && c.querySelector('g.cluster-label');
+    if (!rect) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    mine.forEach(n => { const b = boxIn(nodeEl[n.id], rect); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); });
+    const ox = +rect.getAttribute('x'), ow = +rect.getAttribute('width');
+    const x = x0 - 20, y = y0 - 34, w = x1 - x0 + 40, h = y1 - y0 + 54;
+    keep(rect, ['x', 'y', 'width', 'height']);
+    rect.setAttribute('x', x); rect.setAttribute('y', y); rect.setAttribute('width', w); rect.setAttribute('height', h);
+    const t = label && (label.getAttribute('transform') || '').match(/translate\(\s*([-\d.]+)[ ,]+([-\d.]+)/);
+    if (t) { keep(label, ['transform']); label.setAttribute('transform', 'translate(' + (x + w / 2 - (ox + ow / 2 - +t[1])) + ',' + y + ')'); }
+  });
+  if (!fit) return;
+  // The picture grows so that nothing is cut off.
+  const vb = svg.viewBox.baseVal, bb = svg.getBBox();
+  const X = Math.min(vb.x, bb.x - 8), Y = Math.min(vb.y, bb.y - 8);
+  const W = Math.max(vb.x + vb.width, bb.x + bb.width + 8) - X, H = Math.max(vb.y + vb.height, bb.y + bb.height + 8) - Y;
+  keep(svg, ['viewBox', 'style']);
+  svg.setAttribute('viewBox', X + ' ' + Y + ' ' + W + ' ' + H);
+  if (/max-width/.test(svg.getAttribute('style') || '')) svg.setAttribute('style', 'max-width: ' + W + 'px;');
+}
+function applyAllMoves() {
+  out.querySelectorAll('.col').forEach(col => { const svg = col.querySelector('svg'), g = graphs[col.dataset.ver]; if (svg && g) applyMoves(svg, g, col.dataset.ver); });
+}
+// Dragging: press on a box and move. A problem note travels with its step.
+let drag = null, dragged = false;
+out.addEventListener('pointerdown', e => {
+  dragged = false;
+  if (e.button !== 0) return;
+  const el = e.target.closest ? e.target.closest('g.node') : null, n = el && nodeOf(el);
+  if (!n) return;
+  const svg = el.ownerSVGElement, ver = verOf(el), g = graphs[ver];
+  const slot = moves[moveSlot(ver)] || (moves[moveSlot(ver)] = {});
+  const group = [n, ...g.edges.filter(x => x.dotted && x.from === n.id).map(x => g.nodes.find(m => m.id === x.to))].filter(Boolean);
+  drag = { svg, ver, g, slot, k: svg.getScreenCTM().a || 1, x: e.clientX, y: e.clientY, on: false,
+    items: group.map(m => ({ key: moveKey(m), from: slot[moveKey(m)] || [0, 0] })) };
+});
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.on && Math.hypot(dx, dy) < 5) return;
+  drag.on = true;
+  out.classList.add('dragging');
+  drag.items.forEach(it => { drag.slot[it.key] = [Math.round(it.from[0] + dx / drag.k), Math.round(it.from[1] + dy / drag.k)]; });
+  cancelAnimationFrame(drag.raf);
+  drag.raf = requestAnimationFrame(() => { if (drag) applyMoves(drag.svg, drag.g, drag.ver, false); });
+});
+const endDrag = () => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  cancelAnimationFrame(d.raf);
+  out.classList.remove('dragging');
+  if (!d.on) return;
+  dragged = true;
+  applyMoves(d.svg, d.g, d.ver);
+  saveMoves();
+};
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
+$('resetLayout').disabled = !hasMoves();
+$('resetLayout').addEventListener('click', () => { moves = {}; saveMoves(); render(); });
+
+// Click a box to jump to its line; the box of the line you are on glows.
+const verOf = el => { const c = el.closest('.col'); return c ? c.dataset.ver : active; };
+const nodeOf = el => { const m = el.id.match(/flowchart-(n\d+)-\d+$/), g = graphs[verOf(el)]; return m && g ? g.nodes.find(n => n.id === m[1]) : null; };
+function markLine() {
+  const line = src.value.slice(0, src.selectionStart).split('\n').length - 1;
+  out.querySelectorAll('g.node').forEach(el => { const n = verOf(el) === active ? nodeOf(el) : null; el.classList.toggle('hl', !!n && n.type !== 'term' && n.line === line); });
+}
+out.addEventListener('click', e => {
+  if (dragged) { dragged = false; return; }
+  const el = e.target.closest ? e.target.closest('g.node') : null, n = el && nodeOf(el);
+  if (!n || n.type === 'term' || n.line < 0) return;
+  // A click in the other version's chart switches the editor to that version first.
+  const v = verOf(el), done = v !== active ? switchTo(v) : null;
+  const lines = src.value.split('\n');
+  if (lines[n.line] === undefined) return;
+  let start = 0; for (let i = 0; i < n.line; i++) start += lines[i].length + 1;
+  const col = lines[n.line].indexOf(n.text);
+  const a = col >= 0 ? start + col : start, b = col >= 0 ? a + n.text.length : start + lines[n.line].length;
+  selectText(a, b);
+  if (done) done.then(markLine); else markLine();
+});
+$('tabAsis').addEventListener('click', () => switchTo('asis'));
+$('tabTobe').addEventListener('click', () => switchTo('tobe'));
+$('cmp').addEventListener('click', () => {
+  stash();
+  compare = !compare;
+  if (compare && !texts.tobe.trim()) texts.tobe = texts.asis;
+  updateTabs(); render();
+});
+// ---- Numbers: time, handovers, tool switches, digitalize-first list, handbook.
+Object.assign(T.en, {
+  facts: 'Numbers', fToday: 'Today', fNew: 'Improved', fDiff: 'Change',
+  fSteps: 'Steps', fManual: 'Manual steps', fAuto: 'Automated steps', fPains: 'Problems', fHand: 'Handovers', fSwitch: 'Tool switches',
+  fTools: 'Tools', fWork: 'Work time', fWait: 'Waiting time', fLead: 'Total time', fShare: 'Share of waiting',
+  fChanged: (gone, added) => gone + ' steps removed, ' + added + ' new',
+  fLegend: 'Orange arrow: handover to another lane. Purple dashed arrow: switch to another tool.',
+  fFirst: 'Digitalize first', fFirstHint: 'Add "time:" to steps to rank them by effort.', fPerMonth: 'per month', fPerCase: 'per case', fManualTag: 'manual',
+  hTrigger: 'Trigger', hInput: 'Input', hOutput: 'Result', hSupplier: 'Supplier', hCustomer: 'Customer', hVolume: 'Cases per month',
+  book: 'Handbook (HTML)', bookTitle: 'Process handbook', bookSteps: 'Steps', bookNo: 'No.', bookStep: 'Step', bookKind: 'Type', bookWho: 'Who',
+  bookTime: 'Time', bookWait: 'Waiting', bookTool: 'Tool', bookFreq: 'Per month', bookNotes: 'Notes', bookPains: 'Problems', bookChart: 'Flowchart',
+  kStep: 'Step', kDecision: 'Decision', kManual: 'Manual', kAuto: 'Automated', bookCompare: 'Today and improved'
+});
+Object.assign(T.de, {
+  facts: 'Zahlen', fToday: 'Heute', fNew: 'Verbessert', fDiff: 'Änderung',
+  fSteps: 'Schritte', fManual: 'Manuelle Schritte', fAuto: 'Automatisierte Schritte', fPains: 'Probleme', fHand: 'Übergaben', fSwitch: 'Medienbrüche',
+  fTools: 'Werkzeuge', fWork: 'Arbeitszeit', fWait: 'Wartezeit', fLead: 'Gesamtzeit', fShare: 'Anteil Wartezeit',
+  fChanged: (gone, added) => gone + ' Schritte entfernt, ' + added + ' neu',
+  fLegend: 'Oranger Pfeil: Übergabe an eine andere Bahn. Violett gestrichelter Pfeil: Wechsel des Werkzeugs (Medienbruch).',
+  fFirst: 'Zuerst digitalisieren', fFirstHint: 'Mit «zeit:» bei den Schritten lassen sie sich nach Aufwand ordnen.', fPerMonth: 'pro Monat', fPerCase: 'pro Fall', fManualTag: 'manuell',
+  hTrigger: 'Auslöser', hInput: 'Eingang', hOutput: 'Ergebnis', hSupplier: 'Lieferant', hCustomer: 'Kunde', hVolume: 'Fälle pro Monat',
+  book: 'Handbuch (HTML)', bookTitle: 'Prozesshandbuch', bookSteps: 'Schritte', bookNo: 'Nr.', bookStep: 'Schritt', bookKind: 'Art', bookWho: 'Wer',
+  bookTime: 'Zeit', bookWait: 'Warten', bookTool: 'Werkzeug', bookFreq: 'Pro Monat', bookNotes: 'Notizen', bookPains: 'Probleme', bookChart: 'Flussdiagramm',
+  kStep: 'Schritt', kDecision: 'Entscheid', kManual: 'Manuell', kAuto: 'Automatisiert', bookCompare: 'Heute und verbessert'
+});
+const HEAD_KEYS = ['trigger', 'input', 'output', 'supplier', 'customer', 'volume'];
+const headLabel = k => L()['h' + k[0].toUpperCase() + k.slice(1)];
+const hx = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const isStep = n => n.type === 'step' || n.type === 'decision';
+
+function factsOf(g) {
+  const steps = g.nodes.filter(isStep), tools = new Map();
+  steps.forEach(n => { if (n.tool) { const k = norm(n.tool), t = tools.get(k) || { name: n.tool, count: 0 }; t.count++; tools.set(k, t); } });
+  // Time per case: a step that happens in only some cases (freq below the volume) counts in part,
+  // a loop that runs more often than once per case counts more than once.
+  const weight = n => g.head.volume && n.freq !== undefined ? n.freq / g.head.volume : 1;
+  const sum = key => steps.reduce((a, n) => a + (n[key] || 0) * weight(n), 0);
+  const work = sum('work'), wait = sum('wait');
+  return {
+    steps: steps.length, manual: steps.filter(n => n.manual).length, auto: steps.filter(n => n.auto).length,
+    pains: g.nodes.filter(n => n.type === 'pain').length,
+    handovers: g.edges.filter(e => e.handover).length, switches: g.edges.filter(e => e.sw).length,
+    tools: [...tools.values()].sort((a, b) => b.count - a.count),
+    work, wait, lead: work + wait, share: work + wait ? Math.round(wait / (work + wait) * 100) : 0,
+    hasTime: steps.some(n => n.work !== undefined || n.wait !== undefined)
+  };
+}
+const FACT_ROWS = [
+  ['fSteps', f => f.steps], ['fManual', f => f.manual], ['fAuto', f => f.auto], ['fPains', f => f.pains],
+  ['fHand', f => f.handovers], ['fSwitch', f => f.switches], ['fTools', f => f.tools.length],
+  ['fWork', f => f.work, 'time'], ['fWait', f => f.wait, 'time'], ['fLead', f => f.lead, 'time'], ['fShare', f => f.share, 'pct']
+];
+function factsTable(list) {
+  // list: one or two { name, f }; with two a change column is added.
+  const two = list.length === 2, anyTime = list.some(x => x.f.hasTime);
+  const show = (v, kind) => kind === 'time' ? fmtTime(v) : kind === 'pct' ? v + ' %' : v;
+  let html = '<table class="facts">' + (two ? '<tr><th></th><th>' + hx(list[0].name) + '</th><th>' + hx(list[1].name) + '</th><th>' + L().fDiff + '</th></tr>' : '');
+  for (const [key, fn, kind] of FACT_ROWS) {
+    if (kind && !anyTime) continue;
+    const vals = list.map(x => fn(x.f));
+    html += '<tr><td>' + L()[key] + '</td>' + vals.map(v => '<td>' + show(v, kind) + '</td>').join('');
+    if (two) { const d = vals[1] - vals[0]; html += '<td>' + (d === 0 ? '–' : (d > 0 ? '+' : '−') + show(Math.abs(d), kind)) + '</td>'; }
+    html += '</tr>';
+  }
+  return html + '</table>';
+}
+function headTable(g) {
+  const keys = HEAD_KEYS.filter(k => g.head[k] !== undefined);
+  return keys.length ? '<table class="head">' + keys.map(k => '<tr><td>' + headLabel(k) + '</td><td>' + hx(g.head[k]) + '</td></tr>').join('') + '</table>' : '';
+}
+// Steps that are not automated yet, biggest effort per month first.
+function firstList(g) {
+  const pained = new Set(g.edges.filter(e => e.dotted).map(e => e.from));
+  const cands = g.nodes.filter(n => isStep(n) && !n.auto && n.work).map(n => {
+    const per = n.freq !== undefined ? n.freq : g.head.volume;
+    return { n, per, score: n.work * (per || 1) };
+  }).sort((a, b) => b.score - a.score || (b.n.manual ? 1 : 0) - (a.n.manual ? 1 : 0)).slice(0, 5);
+  if (cands.length) return cands.map(c => ({ n: c.n, text: (c.per ? fmtTime(c.score) + ' ' + L().fPerMonth : fmtTime(c.n.work) + ' ' + L().fPerCase) + (c.n.manual ? ' · ' + L().fManualTag : '') + (pained.has(c.n.id) ? ' · ⚠' : '') }));
+  return g.nodes.filter(n => isStep(n) && n.manual).slice(0, 5).map(n => ({ n, text: L().fManualTag + (pained.has(n.id) ? ' · ⚠' : ''), hint: true }));
+}
+function firstHtml(g, ver) {
+  const list = firstList(g);
+  if (!list.length) return '';
+  return '<div class="first"><b>' + L().fFirst + '</b><ol>' + list.map(x => '<li data-line="' + x.n.line + '" data-ver="' + ver + '">' + (x.n.num ? hx(x.n.num) + ' ' : '') + hx(x.n.text) + ' <span>' + hx(x.text) + '</span></li>').join('') + '</ol>' +
+    (list[0].hint ? '<div class="hint">' + L().fFirstHint + '</div>' : '') + '</div>';
+}
+const toolsHtml = f => f.tools.length ? '<div class="tools"><b>' + L().fTools + ':</b> ' + f.tools.map(t => hx(t.name) + ' (' + t.count + ')').join(', ') + '</div>' : '';
+
+function showFacts(vers, diff) {
+  const box = $('summary'), main = vers[0], g = graphs[main];
+  const list = vers.map(v => ({ name: v === 'asis' ? L().fToday : L().fNew, f: factsOf(graphs[v]) }));
+  const marked = vers.some(v => graphs[v].edges.some(e => e.handover || e.sw));
+  // Closed by default so the chart stays on top; the closed line carries the key figures.
+  const f0 = list[0].f;
+  const brief = [f0.steps + ' ' + L().fSteps, f0.handovers + ' ' + L().fHand, f0.switches + ' ' + L().fSwitch].concat(f0.hasTime ? [L().fLead + ' ' + fmtTime(f0.lead)] : []).join(' · ');
+  box.innerHTML = '<details' + (localStorage.getItem('flow.facts') === '1' ? ' open' : '') + '><summary>' + L().facts + '<span class="brief">' + hx(brief) + '</span></summary><div class="facts-body">' +
+    headTable(g) + factsTable(list) +
+    (diff ? '<div class="hint">' + L().fChanged(diff.asis.gone.size, diff.tobe.added.size) + '</div>' : '') +
+    toolsHtml(list[0].f) + firstHtml(g, main) + (marked ? '<div class="hint">' + L().fLegend + '</div>' : '') + '</div></details>';
+  box.querySelector('details').addEventListener('toggle', e => localStorage.setItem('flow.facts', e.target.open ? '1' : '0'));
+  box.querySelectorAll('li[data-line]').forEach(li => li.addEventListener('click', async () => {
+    if (li.dataset.ver !== active) await switchTo(li.dataset.ver);
+    selectLine(+li.dataset.line);
+  }));
+}
+
+// One HTML document to hand over: chart, numbers, every step with its details.
+async function handbookHtml() {
+  stash();
+  const vers = texts.tobe.trim() && texts.tobe !== texts.asis ? ['asis', 'tobe'] : ['asis'];
+  const gs = {}; vers.forEach(v => { gs[v] = parse(texts[v]); });
+  const kind = n => n.auto ? L().kAuto : n.manual ? L().kManual : n.type === 'decision' ? L().kDecision : L().kStep;
+  const t = v => v === undefined ? '' : fmtTime(v);
+  let body = '';
+  if (vers.length === 2) body += '<h2>' + L().bookCompare + '</h2>' + factsTable(vers.map(v => ({ name: v === 'asis' ? L().fToday : L().fNew, f: factsOf(gs[v]) })));
+  for (const v of vers) {
+    const g = gs[v], f = factsOf(g);
+    const svg = (await draw(false, texts[v])).replace(/<svg /, '<svg style="max-width:100%;height:auto" ');
+    const pains = id => g.edges.filter(e => e.dotted && e.from === id).map(e => g.nodes.find(n => n.id === e.to).text);
+    if (vers.length === 2) body += '<h2>' + (v === 'asis' ? L().fToday : L().fNew) + '</h2>';
+    body += headTable(g);
+    if (vers.length === 1) body += '<h3>' + L().facts + '</h3>' + factsTable([{ name: '', f }]);
+    body += toolsHtml(f) + '<h3>' + L().bookChart + '</h3><div class="chart">' + svg + '</div>';
+    body += '<h3>' + L().bookSteps + '</h3><table class="steps"><tr>' + ['bookNo', 'bookStep', 'bookWho', 'bookKind', 'bookTime', 'bookWait', 'bookTool', 'bookFreq', 'bookNotes', 'bookPains'].map(k => '<th>' + L()[k] + '</th>').join('') + '</tr>' +
+      g.nodes.filter(isStep).map(n => '<tr><td>' + hx(n.num || '') + '</td><td>' + hx(n.text) + '</td><td>' + hx(n.lane || '') + '</td><td>' + kind(n) + '</td><td>' + t(n.work) + '</td><td>' + t(n.wait) + '</td><td>' + hx(n.tool || '') + '</td><td>' + (n.freq !== undefined ? n.freq : '') + '</td><td>' + hx((n.info || []).join('; ')) + '</td><td>' + hx(pains(n.id).join('; ')) + '</td></tr>').join('') + '</table>';
+    body += firstHtml(g, v);
+  }
+  const title = gs.asis.title || L().bookTitle;
+  return '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8"><title>' + hx(title) + '</title><style>' +
+    'body{font:14px/1.5 "Segoe UI",Arial,sans-serif;color:#1d2330;max-width:1000px;margin:32px auto;padding:0 24px}h1{font-size:26px;margin:0 0 4px}h2{margin:36px 0 10px;padding-top:14px;border-top:2px solid #1d2330}h3{margin:24px 0 8px}' +
+    '.sub{color:#667085;margin-bottom:20px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #d0d5dd;padding:5px 9px;text-align:left;vertical-align:top}th{background:#f2f4f7}' +
+    'table.steps{width:100%;font-size:12.5px}.chart{border:1px solid #d0d5dd;border-radius:8px;padding:16px;text-align:center}.first li span,.hint{color:#667085}.tools{margin:8px 0}' +
+    '@media print{body{margin:0;max-width:none}.chart,tr{break-inside:avoid}}</style></head><body><h1>' + hx(title) + '</h1><div class="sub">' + L().bookTitle + ' · ' + new Date().toLocaleDateString(lang === 'de' ? 'de-CH' : 'en-GB') + '</div>' + body + '</body></html>';
+}
+$('book').addEventListener('click', async () => {
+  download(fileBase() + ' ' + L().bookTitle + '.html', new Blob([await handbookHtml()], { type: 'text/html;charset=utf-8' }));
+});
+
+// Click an example in "How to write it" to put it on a new line below the cursor.
+$('helpBody').addEventListener('click', e => {
+  const c = e.target.closest ? e.target.closest('td:first-child code') : null;
+  if (!c) return;
+  const v = src.value, at = src.selectionStart, eol = v.indexOf('\n', at), pos = eol < 0 ? v.length : eol;
+  const add = (pos > 0 && v[pos - 1] !== '\n' || pos === 0 && v.length ? '\n' : '') + c.textContent;
+  src.value = v.slice(0, pos) + add + v.slice(pos);
+  const a = pos + add.length - c.textContent.length;
+  selectText(a, a + c.textContent.length);
+  render();
+});
+
+// ---- AI editing: type a change in plain words, Claude rewrites the process text.
+// The key stays in this browser (localStorage) and is sent only to the Claude API.
+Object.assign(T.en, {
+  aiPh: 'Tell the AI what to change, e.g. "add a quality check after goods receipt"', aiSend: 'Ask AI', aiUndo: 'Undo', aiKey: 'Key',
+  aiKeyTitle: 'Set or remove your Claude API key', aiKeyPh: 'Paste your Claude API key (sk-ant-…)', aiKeySave: 'Save key',
+  aiKeyNote: 'The key is stored only in this browser. Each request costs a little on your Claude Console account.',
+  aiBusy: 'AI is working…', aiDone: 'AI changed the text', aiUndone: 'Change undone', aiKeySaved: 'Key saved', aiKeyGone: 'Key removed',
+  aiErrKey: 'The API key was not accepted. Check it under "Key".', aiErrRate: 'Too many requests. Try again in a moment.',
+  aiErrCredit: 'No credits on this Claude Console account.', aiErrNet: 'Could not reach the AI. Check your internet connection.',
+  aiErrRefused: 'The AI declined this request.', aiErrEmpty: 'The AI returned no text.', aiErr: 'AI error: '
+});
+Object.assign(T.de, {
+  aiPh: 'Sag der KI, was sie ändern soll, z. B. «nach dem Wareneingang eine Qualitätskontrolle einfügen»', aiSend: 'KI fragen', aiUndo: 'Rückgängig', aiKey: 'Schlüssel',
+  aiKeyTitle: 'Claude-API-Schlüssel setzen oder entfernen', aiKeyPh: 'Claude-API-Schlüssel einfügen (sk-ant-…)', aiKeySave: 'Schlüssel speichern',
+  aiKeyNote: 'Der Schlüssel wird nur in diesem Browser gespeichert. Jede Anfrage kostet ein wenig auf deinem Claude-Console-Konto.',
+  aiBusy: 'KI arbeitet…', aiDone: 'KI hat den Text geändert', aiUndone: 'Änderung rückgängig gemacht', aiKeySaved: 'Schlüssel gespeichert', aiKeyGone: 'Schlüssel entfernt',
+  aiErrKey: 'Der API-Schlüssel wurde nicht akzeptiert. Unter «Schlüssel» prüfen.', aiErrRate: 'Zu viele Anfragen. Gleich nochmals versuchen.',
+  aiErrCredit: 'Kein Guthaben auf diesem Claude-Console-Konto.', aiErrNet: 'KI nicht erreichbar. Internetverbindung prüfen.',
+  aiErrRefused: 'Die KI hat diese Anfrage abgelehnt.', aiErrEmpty: 'Die KI hat keinen Text geliefert.', aiErr: 'KI-Fehler: '
+});
+const AI_MODEL = 'claude-opus-5-5';
+let loadSdk = async () => (await import('https://esm.sh/@anthropic-ai/sdk')).default;
+let aiUndoText = null;
+const aiSystem = () => AI_PROMPTS[lang] + '\n\n---\nYou are now editing an existing process description written in exactly this syntax. The user message holds the current text between <process> tags and the change they want between <change> tags. Besides the rules above, the text may contain: a leading "+" for an automated step; "problem: ..." lines under a step; step details written as notes ("| tool: SAP | time: 2 min | wait: 1 d | freq: 40"); and lines above the first step such as "trigger:", "input:", "output:", "supplier:", "customer:", "volume:". Keep all of these. The change may have been spoken and come without punctuation. If it starts with "Notiz", "Anmerkung" or "note", it is a note: write it as a free note ("| text") on the step it names, or on the last step if it names none, and change nothing else. Apply the change and keep everything else as it is, including the language of the text. Reply with the complete updated process text only: no explanation, no code fence, no tags.';
+
+async function askAI(instruction) {
+  const Anthropic = await loadSdk();
+  const client = new Anthropic({ apiKey: localStorage.getItem('flow.key'), dangerouslyAllowBrowser: true });
+  const stream = client.beta.messages.stream({
+    model: AI_MODEL,
+    max_tokens: 16000,
+    output_config: { effort: 'medium' },
+    // If the main model declines, the API retries on a fallback model in the same call.
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    system: aiSystem(),
+    messages: [{ role: 'user', content: '<process>\n' + src.value + '\n</process>\n\n<change>\n' + instruction + '\n</change>' }]
+  });
+  try {
+    const msg = await stream.finalMessage();
+    if (msg.stop_reason === 'refusal') throw new Error(L().aiErrRefused);
+    const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('')
+      .replace(/^\s*```[a-z]*\n?/, '').replace(/\n?```\s*$/, '').replace(/<\/?process>/g, '').trim();
+    if (!text) throw new Error(L().aiErrEmpty);
+    return text + '\n';
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new Error(L().aiErrKey);
+    if (e instanceof Anthropic.RateLimitError) throw new Error(L().aiErrRate);
+    if (e instanceof Anthropic.APIConnectionError) throw new Error(L().aiErrNet);
+    if (e instanceof Anthropic.APIError) throw new Error(/credit balance/i.test(e.message) ? L().aiErrCredit : L().aiErr + e.message);
+    throw e;
+  }
+}
+function showKeyBox(on) { $('aiKeyBox').hidden = !on; if (on) $('aiKeyIn').focus(); }
+async function sendAI() {
+  const q = $('aiIn').value.trim();
+  if (!q || $('aiSend').disabled) return;
+  if (!localStorage.getItem('flow.key')) { showKeyBox(true); return; }
+  $('aiSend').disabled = true; $('aiMsg').className = ''; $('aiMsg').textContent = L().aiBusy;
+  try {
+    const before = src.value, next = await askAI(q);
+    aiUndoText = before; src.value = next; $('aiIn').value = '';
+    $('aiUndo').hidden = false; $('aiMsg').textContent = L().aiDone;
+    await render();
+  } catch (e) {
+    $('aiMsg').className = 'bad'; $('aiMsg').textContent = e.message || String(e);
+  } finally { $('aiSend').disabled = false; }
+}
+$('aiSend').addEventListener('click', sendAI);
+$('aiIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendAI(); } });
+$('aiUndo').addEventListener('click', () => {
+  if (aiUndoText === null) return;
+  src.value = aiUndoText; aiUndoText = null; $('aiUndo').hidden = true; $('aiMsg').className = ''; $('aiMsg').textContent = L().aiUndone; render();
+});
+$('aiKey').addEventListener('click', () => showKeyBox($('aiKeyBox').hidden));
+$('aiKeySave').addEventListener('click', () => {
+  const k = $('aiKeyIn').value.trim(); $('aiKeyIn').value = '';
+  if (k) localStorage.setItem('flow.key', k); else localStorage.removeItem('flow.key');
+  showKeyBox(false); $('aiMsg').className = ''; $('aiMsg').textContent = k ? L().aiKeySaved : L().aiKeyGone;
+  if (k && $('aiIn').value.trim()) sendAI();
+});
+src.addEventListener('input', () => { if (aiUndoText !== null) { aiUndoText = null; $('aiUndo').hidden = true; } });
+
+// ---- Speaking instead of typing (Chrome, Edge and most phone browsers)
+// With an API key, each spoken sentence goes to the AI as a change. Without a key it is written down as said:
+// one sentence = one new line, and a sentence that starts with "Notiz" / "note" becomes a note on a step.
+Object.assign(T.en, {
+  micTitle: 'Speak instead of typing. Click again to stop.', micOn: 'Listening… speak now', micOff: 'Microphone off',
+  micNo: 'This browser cannot recognise speech. Use Chrome or Edge.', micDenied: 'The microphone is not allowed. Allow it in the browser.',
+  micErr: 'Speech recognition failed: ', micLine: 'Added: ', micNote: 'Note added to: ', micNoStep: 'There is no step yet to put the note on.'
+});
+Object.assign(T.de, {
+  micTitle: 'Sprechen statt tippen. Nochmals klicken zum Beenden.', micOn: 'Ich höre zu… jetzt sprechen', micOff: 'Mikrofon aus',
+  micNo: 'Dieser Browser erkennt keine Sprache. Chrome oder Edge verwenden.', micDenied: 'Das Mikrofon ist nicht erlaubt. Im Browser freigeben.',
+  micErr: 'Spracherkennung fehlgeschlagen: ', micLine: 'Hinzugefügt: ', micNote: 'Notiz hinzugefügt bei: ', micNoStep: 'Es gibt noch keinen Schritt für die Notiz.'
+});
+const Recog = window.SpeechRecognition || window.webkitSpeechRecognition;
+const NOTE_WORD = /^\s*(notiz|note|notice|anmerkung|bemerkung)\b[\s:,.\-]*/i;
+let mic = null, micOn = false;
+const aiSay = (text, bad = false) => { $('aiMsg').className = bad ? 'bad' : ''; $('aiMsg').textContent = text; };
+function micUi() { $('aiMic').setAttribute('aria-pressed', micOn); $('aiMic').classList.toggle('live', micOn); }
+// A spoken sentence written down as a new line at the end.
+function addSpokenLine(text) {
+  const line = text.charAt(0).toUpperCase() + text.slice(1);
+  src.value = src.value.replace(/\s*$/, '') + (src.value.trim() ? '\n' : '') + line + '\n';
+  aiSay(L().micLine + line);
+}
+// A spoken note goes on the step the cursor is on, otherwise on the last step. It is kept only if the tool reads it as a note.
+function addSpokenNote(note) {
+  const before = src.value, lines = before.split('\n'), g = parse(before);
+  const steps = g.nodes.filter(n => (n.type === 'step' || n.type === 'decision') && n.line >= 0 && lines[n.line] !== undefined);
+  if (!steps.length) { aiSay(L().micNoStep, true); return; }
+  const here = before.slice(0, src.selectionStart).split('\n').length - 1;
+  const onLine = document.activeElement === src ? steps.filter(n => n.line === here).pop() : null;
+  const tries = onLine ? [onLine] : [...steps].sort((a, b) => b.line - a.line);
+  for (const n of tries) {
+    const next = [...lines]; next[n.line] = next[n.line].replace(/\s+$/, '') + ' | ' + note.replace(/\|/g, '/');
+    const check = parse(next.join('\n')).nodes.find(m => m.line === n.line && m.text === n.text);
+    if (check && (check.notes || []).length > (n.notes || []).length) { src.value = next.join('\n'); aiSay(L().micNote + n.text); return; }
+  }
+  aiSay(L().micNoStep, true);
+}
+async function heard(spoken) {
+  const text = spoken.trim().replace(/\.$/, '');
+  if (!text) return;
+  if (localStorage.getItem('flow.key')) { $('aiIn').value = text; await sendAI(); return; }
+  $('aiIn').value = '';
+  const before = src.value, m = text.match(NOTE_WORD);
+  if (m) { if (text.slice(m[0].length).trim()) addSpokenNote(text.slice(m[0].length).trim()); } else addSpokenLine(text);
+  if (src.value !== before) { aiUndoText = before; $('aiUndo').hidden = false; await render(); }
+}
+function micListen() {
+  mic = new Recog();
+  mic.lang = lang === 'de' ? 'de-DE' : 'en-US'; mic.interimResults = true; mic.continuous = false;
+  let said = '';
+  mic.onresult = e => {
+    let s = ''; for (const r of e.results) s += r[0].transcript;
+    $('aiIn').value = s;
+    if (e.results[e.results.length - 1].isFinal) said = s;
+  };
+  mic.onerror = e => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    micOn = false; micUi();
+    aiSay(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? L().micDenied : L().micErr + e.error, true);
+  };
+  // After each sentence the microphone listens again until it is switched off.
+  mic.onend = async () => {
+    const s = said; said = '';
+    if (s) await heard(s);
+    if (!micOn) return;
+    try { micListen(); } catch (e) { micOn = false; micUi(); }
+  };
+  mic.start();
+}
+$('aiMic').addEventListener('click', () => {
+  if (!Recog) { aiSay(L().micNo, true); return; }
+  micOn = !micOn; micUi();
+  if (micOn) { aiSay(L().micOn); try { micListen(); } catch (e) { micOn = false; micUi(); aiSay(L().micErr + (e.message || e), true); } }
+  else { if (mic) mic.stop(); aiSay(L().micOff); }
+});
+
+src.addEventListener('keyup', markLine);
+// Safety net for text that arrives without an input event (some tools and input methods): redraw if it changed.
+src.addEventListener('keyup', () => { if (src.value !== texts[active]) schedule(); });
+src.addEventListener('click', markLine);
+$('svg').addEventListener('click', async () => { const s = await svgText(); if (s) download(fileBase() + '.svg', new Blob([s.text], { type: 'image/svg+xml' })); });
+$('png').addEventListener('click', async () => {
+  const s = await svgText(); if (!s) return;
+  const img = new Image(), scale = 2;
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = s.w * scale; c.height = s.h * scale;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => download(fileBase() + '.png', b), 'image/png');
+  };
+  img.onerror = () => flash(L().pngFail);
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.text);
+});
+
+texts.asis = localStorage.getItem('flow.src') ?? EXAMPLES.en;
+texts.tobe = localStorage.getItem('flow.tobe') || '';
+src.value = texts.asis;
+updateTabs();
+$('dir').value = localStorage.getItem('flow.dir') || 'TD';
+document.documentElement.dataset.theme = localStorage.getItem('flow.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+(async () => {
+  const p = location.hash.match(/[#&]p=([^&]+)/), l = location.hash.match(/[#&]l=(\w+)/), d = location.hash.match(/[#&]d=(TD|LR)/);
+  if (p) {
+    try { loadCombined(await unpack(p[1])); if (d) $('dir').value = d[1]; history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* broken link: keep the saved text */ }
+  }
+  setLang((p && l && l[1]) || localStorage.getItem('flow.lang') || 'en');
+  render();
+})();
+</script>
+</body>
+</html>
