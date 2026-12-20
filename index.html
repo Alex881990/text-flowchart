@@ -134,15 +134,11 @@
   .ai-row input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 13px; }
   .ai-row input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .ai-row button { height: 32px; flex-shrink: 0; }
-  #aiMic { width: 36px; padding: 0; display: grid; place-items: center; }
-  #aiMic.live, #aiMic.live:hover { background: #d92d20; border-color: #d92d20; color: #fff; animation: micPulse 1.4s ease-in-out infinite; }
-  @keyframes micPulse { 50% { box-shadow: 0 0 0 5px rgba(217, 45, 32, .25); } }
   @media (max-width: 800px) {
     /* Phone: the sentence gets its own row, the buttons are big enough for a thumb. */
     .ai-row { flex-wrap: wrap; }
     .ai-row input { flex-basis: 100%; height: 40px; font-size: 16px; }
     .ai-row button { height: 40px; }
-    #aiMic { width: 56px; }
     #src { font-size: 16px; }
   }
   .ai-note, #aiMsg { font-size: 12px; color: var(--muted); }
@@ -222,7 +218,7 @@
     <div class="panel-head"><div class="tabs"><button id="tabAsis" data-i18n="tabAsis"></button><button id="tabTobe" data-i18n="tabTobe"></button><button id="cmp" class="ghost" data-i18n="cmp" data-i18n-title="cmpTitle"></button></div><span id="status"></span></div>
     <textarea id="src" spellcheck="false"></textarea>
     <div id="ai">
-      <div class="ai-row"><input id="aiIn" type="text" autocomplete="off"><button id="aiMic" class="ghost" data-i18n-title="micTitle" aria-pressed="false" aria-label="Mikrofon / Microphone"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button><button id="aiSend" class="primary" data-i18n="aiSend"></button><button id="aiUndo" class="ghost" data-i18n="aiUndo" hidden></button><button id="aiKey" class="ghost" data-i18n="aiKey" data-i18n-title="aiKeyTitle"></button></div>
+      <div class="ai-row"><input id="aiIn" type="text" autocomplete="off"><button id="aiSend" class="primary" data-i18n="aiSend"></button><button id="aiUndo" class="ghost" data-i18n="aiUndo" hidden></button><button id="aiKey" class="ghost" data-i18n="aiKey" data-i18n-title="aiKeyTitle"></button></div>
       <div id="aiKeyBox" hidden><div class="ai-row"><input id="aiKeyIn" type="password" autocomplete="off"><button id="aiKeySave" data-i18n="aiKeySave"></button></div><div class="ai-note" data-i18n="aiKeyNote"></div></div>
       <div id="aiMsg"></div>
     </div>
@@ -1500,84 +1496,6 @@ $('aiKeySave').addEventListener('click', () => {
   if (k && $('aiIn').value.trim()) sendAI();
 });
 src.addEventListener('input', () => { if (aiUndoText !== null) { aiUndoText = null; $('aiUndo').hidden = true; } });
-
-// ---- Speaking instead of typing (Chrome, Edge and most phone browsers)
-// With an API key, each spoken sentence goes to the AI as a change. Without a key it is written down as said:
-// one sentence = one new line, and a sentence that starts with "Notiz" / "note" becomes a note on a step.
-Object.assign(T.en, {
-  micTitle: 'Speak instead of typing. Click again to stop.', micOn: 'Listening… speak now', micOff: 'Microphone off',
-  micNo: 'This browser cannot recognise speech. Use Chrome or Edge.', micDenied: 'The microphone is not allowed. Allow it in the browser.',
-  micErr: 'Speech recognition failed: ', micLine: 'Added: ', micNote: 'Note added to: ', micNoStep: 'There is no step yet to put the note on.'
-});
-Object.assign(T.de, {
-  micTitle: 'Sprechen statt tippen. Nochmals klicken zum Beenden.', micOn: 'Ich höre zu… jetzt sprechen', micOff: 'Mikrofon aus',
-  micNo: 'Dieser Browser erkennt keine Sprache. Chrome oder Edge verwenden.', micDenied: 'Das Mikrofon ist nicht erlaubt. Im Browser freigeben.',
-  micErr: 'Spracherkennung fehlgeschlagen: ', micLine: 'Hinzugefügt: ', micNote: 'Notiz hinzugefügt bei: ', micNoStep: 'Es gibt noch keinen Schritt für die Notiz.'
-});
-const Recog = window.SpeechRecognition || window.webkitSpeechRecognition;
-const NOTE_WORD = /^\s*(notiz|note|notice|anmerkung|bemerkung)\b[\s:,.\-]*/i;
-let mic = null, micOn = false;
-const aiSay = (text, bad = false) => { $('aiMsg').className = bad ? 'bad' : ''; $('aiMsg').textContent = text; };
-function micUi() { $('aiMic').setAttribute('aria-pressed', micOn); $('aiMic').classList.toggle('live', micOn); }
-// A spoken sentence written down as a new line at the end.
-function addSpokenLine(text) {
-  const line = text.charAt(0).toUpperCase() + text.slice(1);
-  src.value = src.value.replace(/\s*$/, '') + (src.value.trim() ? '\n' : '') + line + '\n';
-  aiSay(L().micLine + line);
-}
-// A spoken note goes on the step the cursor is on, otherwise on the last step. It is kept only if the tool reads it as a note.
-function addSpokenNote(note) {
-  const before = src.value, lines = before.split('\n'), g = parse(before);
-  const steps = g.nodes.filter(n => (n.type === 'step' || n.type === 'decision') && n.line >= 0 && lines[n.line] !== undefined);
-  if (!steps.length) { aiSay(L().micNoStep, true); return; }
-  const here = before.slice(0, src.selectionStart).split('\n').length - 1;
-  const onLine = document.activeElement === src ? steps.filter(n => n.line === here).pop() : null;
-  const tries = onLine ? [onLine] : [...steps].sort((a, b) => b.line - a.line);
-  for (const n of tries) {
-    const next = [...lines]; next[n.line] = next[n.line].replace(/\s+$/, '') + ' | ' + note.replace(/\|/g, '/');
-    const check = parse(next.join('\n')).nodes.find(m => m.line === n.line && m.text === n.text);
-    if (check && (check.notes || []).length > (n.notes || []).length) { src.value = next.join('\n'); aiSay(L().micNote + n.text); return; }
-  }
-  aiSay(L().micNoStep, true);
-}
-async function heard(spoken) {
-  const text = spoken.trim().replace(/\.$/, '');
-  if (!text) return;
-  if (localStorage.getItem('flow.key')) { $('aiIn').value = text; await sendAI(); return; }
-  $('aiIn').value = '';
-  const before = src.value, m = text.match(NOTE_WORD);
-  if (m) { if (text.slice(m[0].length).trim()) addSpokenNote(text.slice(m[0].length).trim()); } else addSpokenLine(text);
-  if (src.value !== before) { aiUndoText = before; $('aiUndo').hidden = false; await render(); }
-}
-function micListen() {
-  mic = new Recog();
-  mic.lang = lang === 'de' ? 'de-DE' : 'en-US'; mic.interimResults = true; mic.continuous = false;
-  let said = '';
-  mic.onresult = e => {
-    let s = ''; for (const r of e.results) s += r[0].transcript;
-    $('aiIn').value = s;
-    if (e.results[e.results.length - 1].isFinal) said = s;
-  };
-  mic.onerror = e => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return;
-    micOn = false; micUi();
-    aiSay(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? L().micDenied : L().micErr + e.error, true);
-  };
-  // After each sentence the microphone listens again until it is switched off.
-  mic.onend = async () => {
-    const s = said; said = '';
-    if (s) await heard(s);
-    if (!micOn) return;
-    try { micListen(); } catch (e) { micOn = false; micUi(); }
-  };
-  mic.start();
-}
-$('aiMic').addEventListener('click', () => {
-  if (!Recog) { aiSay(L().micNo, true); return; }
-  micOn = !micOn; micUi();
-  if (micOn) { aiSay(L().micOn); try { micListen(); } catch (e) { micOn = false; micUi(); aiSay(L().micErr + (e.message || e), true); } }
-  else { if (mic) mic.stop(); aiSay(L().micOff); }
-});
 
 src.addEventListener('keyup', markLine);
 // Safety net for text that arrives without an input event (some tools and input methods): redraw if it changed.
