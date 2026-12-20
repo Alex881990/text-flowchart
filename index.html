@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Text to Flowchart</title>
+<meta name="claude:search" content="A tool that turns a written process description into a flowchart. You type or dictate one step per line, mark questions, manual steps and problems, and the chart draws itself beside the text; an AI field changes the text on request. It compares today's process with an improved one side by side and exports SVG, PNG and draw.io. Several processes can be kept as projects in the browser. Also known as a process mapper, swimlane diagram maker or text-to-diagram editor, in English and German.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <style>
   :root {
+    color-scheme: only light;
     --bg:#f3f4f8; --panel:#ffffff; --line:#e4e6ee; --ink:#161a26; --muted:#6b7286;
     --accent:#4f46e5; --accent-dark:#4338ca; --accent-soft:#eef0ff; --dot:#d5d8e3;
     --shadow: 0 1px 2px rgba(22,26,38,.06), 0 8px 24px rgba(22,26,38,.08);
@@ -95,8 +98,6 @@
   .tabs button { height: 30px; }
   #out:empty { display: none; }
   #out svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
-  #out.zoomed { max-width: none; }
-  #out.zoomed svg { max-width: none; }
   #err { color: #b42318; white-space: pre-wrap; font: 12px/1.5 Consolas, monospace; max-width: 640px; margin: 12px auto 0; }
   #err:not(:empty) { background: #fef3f2; border: 1px solid #fecdca; border-radius: 10px; padding: 10px 12px; }
 
@@ -135,6 +136,7 @@
   .ai-row input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .ai-row button { height: 32px; flex-shrink: 0; }
   #aiMic { width: 36px; padding: 0; display: grid; place-items: center; }
+  .in-claude #aiKey, .in-claude #aiKeyBox, .in-claude #print, .in-claude #share, .in-claude #aiMic:not(.ready) { display: none !important; }
   #aiMic.live, #aiMic.live:hover { background: #d92d20; border-color: #d92d20; color: #fff; animation: micPulse 1.4s ease-in-out infinite; }
   @keyframes micPulse { 50% { box-shadow: 0 0 0 5px rgba(217, 45, 32, .25); } }
   @media (max-width: 800px) {
@@ -169,6 +171,34 @@
     #printArea .page { break-after: page; display: flex; flex-direction: column; align-items: center; }
     #printArea .page:last-child { break-after: auto; }
   }
+
+  /* Chart area: scrolls inside; the zoom buttons stay in its corner. The chart is sized by script (see "Zoom"). */
+  #rightWrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+  #right { min-height: 0; }
+  #out { max-width: none; }
+  .col { flex: none; }
+  #out svg { max-width: none !important; }
+  #zoomBar { height: 0; display: flex; justify-content: flex-end; pointer-events: none; position: sticky; bottom: 0; z-index: 3; }
+  #zoomBar > div { position: relative; top: -52px; height: 38px; margin-right: 14px; display: flex; align-items: center; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; box-shadow: var(--shadow); pointer-events: auto; }
+  #zoomBar button { height: 30px; min-width: 34px; padding: 0 8px; border-color: transparent; background: transparent; font-size: 15px; }
+  #zoomBar button:hover { background: var(--hover); }
+  #zoomBar #zPct { min-width: 54px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink2); }
+  #srcSize { display: none; width: 34px; height: 30px; padding: 0; place-items: center; }
+  .proj-row { display: flex; gap: 2px; }
+  .proj-row .name { flex: 1; min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  .proj-row .del { flex: none; min-width: 34px; padding: 0 8px; color: var(--muted); }
+  .proj-row .del.armed { color: #fff; background: #d92d20; }
+  #projMenu { max-height: 60vh; overflow: auto; }
+  @media (max-width: 800px) {
+    /* Phone: one page that scrolls, text on top and the chart below it, so both get room. */
+    main { display: block; overflow-y: auto; }
+    #left { max-height: none; overflow: visible; }
+    #src { height: 34vh; min-height: 150px; }
+    #left.tall #src { height: 72vh; }
+    #srcSize { display: inline-grid; }
+    #rightWrap { display: block; }
+    #right { overflow-x: auto; overflow-y: hidden; min-height: 50vh; }
+  }
 </style>
 </head>
 <body>
@@ -187,6 +217,10 @@
       <option value="LR" data-i18n="dirLR"></option>
     </select>
     <span class="sep"></span>
+    <div class="menu">
+      <button id="projBtn" class="ghost" aria-haspopup="true" aria-expanded="false" data-i18n-title="projTitle"><span data-i18n="projBtn"></span> ▾</button>
+      <div id="projMenu" class="menu-list" hidden></div>
+    </div>
     <button id="open" class="ghost" data-i18n="open" data-i18n-title="openTitle"></button>
     <button id="save" class="ghost" data-i18n="save" data-i18n-title="saveTitle"></button>
     <input type="file" id="file" accept=".txt,text/plain" hidden>
@@ -219,7 +253,7 @@
 </header>
 <main>
   <div id="left">
-    <div class="panel-head"><div class="tabs"><button id="tabAsis" data-i18n="tabAsis"></button><button id="tabTobe" data-i18n="tabTobe"></button><button id="cmp" class="ghost" data-i18n="cmp" data-i18n-title="cmpTitle"></button></div><span id="status"></span></div>
+    <div class="panel-head"><div class="tabs"><button id="tabAsis" data-i18n="tabAsis"></button><button id="tabTobe" data-i18n="tabTobe"></button><button id="cmp" class="ghost" data-i18n="cmp" data-i18n-title="cmpTitle"></button></div><span id="status"></span><button id="srcSize" class="ghost" data-i18n-title="srcSizeTitle" aria-pressed="false" aria-label="Textfeld / Text box"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button></div>
     <textarea id="src" spellcheck="false"></textarea>
     <div id="ai">
       <div class="ai-row"><input id="aiIn" type="text" autocomplete="off"><button id="aiMic" class="ghost" data-i18n-title="micTitle" aria-pressed="false" aria-label="Mikrofon / Microphone"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button><button id="aiSend" class="primary" data-i18n="aiSend"></button><button id="aiUndo" class="ghost" data-i18n="aiUndo" hidden></button><button id="aiKey" class="ghost" data-i18n="aiKey" data-i18n-title="aiKeyTitle"></button></div>
@@ -236,7 +270,10 @@
       <div class="body"><pre id="code"></pre></div>
     </details>
   </div>
-  <div id="right"><div id="summary"></div><div id="out"></div><div id="err"></div></div>
+  <div id="rightWrap">
+    <div id="right"><div id="summary"></div><div id="out"></div><div id="err"></div></div>
+    <div id="zoomBar"><div><button id="zOut" data-i18n-title="zOutTitle" aria-label="−">−</button><button id="zPct" data-i18n-title="zFitTitle"></button><button id="zIn" data-i18n-title="zInTitle" aria-label="+">+</button></div></div>
+  </div>
 </main>
 <div id="printArea"></div>
 
@@ -244,6 +281,15 @@
 <script src="mermaid.min.js"></script>
 <script>window.mermaid || document.write('<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"><\/script>');</script>
 <script>
+// Browser storage can be missing or blocked (private mode, embedded pages): then settings live only until the page closes.
+const store = (() => {
+  try { const s = window.localStorage; s.getItem('flow.src'); return s; }
+  catch (e) { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: k => { delete m[k]; } }; }
+})();
+// Inside a Claude artifact the page gets its AI, dictation and file saving from Claude itself (no API key).
+// CL is null everywhere else, and the page then works as a normal web page with the user's own key.
+const CL = window.claude && typeof window.claude.use === 'function' ? window.claude : null;
+let capSample = null, capDict = null, capDown = null;
 const EXAMPLES = {
 en: `# Order handling
 trigger: Customer sends an order
@@ -428,7 +474,7 @@ const norm = s => s.toLowerCase().replace(/[?.!\s]+$/,'').replace(/\s+/g,' ').tr
 const cap  = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 const PAIN = /^(problem|pain|schmerzpunkt)\s*:\s*(.+)$/i;
-let showNums = localStorage.getItem('flow.nums') !== '0';
+let showNums = store.getItem('flow.nums') !== '0';
 
 // Lines above the first step that describe the process as a whole: "trigger: Customer calls".
 const HEAD = /^(trigger|auslöser|ausloeser|input|eingang|eingabe|output|ergebnis|ausgabe|supplier|lieferant|customer|kunde|volume|menge)\s*:\s*(.+)$/i;
@@ -603,8 +649,18 @@ function parse(src) {
 
 const esc = s => s.replace(/"/g, '#quot;').replace(/</g, '#lt;').replace(/>/g, '#gt;');
 
+const NOTE_MARK = '\u2063';
+function wrapQ(s) {
+  const k = Math.min(4, Math.max(1, Math.round(Math.sqrt(s.length / 3.5))));
+  if (k < 2) return [s];
+  const target = Math.ceil(s.length / k), rows = [''];
+  s.split(/\s+/).forEach(w => { const c = rows[rows.length - 1]; if (c && (c + ' ' + w).length > target + 2) rows.push(w); else rows[rows.length - 1] = c ? c + ' ' + w : w; });
+  return rows;
+}
 function toMermaid(g, dir, dark = false, marks = null) {
-  const label = n => (showNums && n.num ? n.num + ' ' : '') + esc(n.text) + (n.notes && n.notes.length ? '<br/>' + esc(n.notes.join(' · ')) : '');
+  // A question is broken into a few short lines, so its diamond stays small. Notes follow an invisible marker, which the note style looks for.
+  const lines = n => { const t = (showNums && n.num ? n.num + ' ' : '') + n.text; return (n.type === 'decision' ? wrapQ(t) : [t]).map(esc).join('<br/>'); };
+  const label = n => lines(n) + (n.notes && n.notes.length ? '<br/>' + NOTE_MARK + esc(n.notes.join(' · ')) : '');
   const shape = n => n.type === 'term'     ? `${n.id}(["${label(n)}"]):::term`
                    : n.type === 'pain'     ? `${n.id}>"⚠ ${esc(n.text)}"]:::pain`
                    : n.type === 'decision' ? `${n.id}{"${label(n)}"}:::${n.manual ? 'manual' : 'decision'}`
@@ -832,23 +888,60 @@ const isDark = () => document.documentElement.dataset.theme === 'dark';
 async function draw(dark, text = src.value, marks = null) {
   mermaid.initialize({
     startOnLoad: false, securityLevel: 'strict', theme: 'base',
-    flowchart: { htmlLabels: false, curve: 'basis', nodeSpacing: 34, rankSpacing: 38, wrappingWidth: 220, padding: 12 },
+    flowchart: { htmlLabels: false, curve: 'basis', nodeSpacing: 34, rankSpacing: 48, wrappingWidth: 220, padding: 12, subGraphTitleMargin: { top: 8, bottom: 14 } },
+    // Lane titles stand out; arrow labels get a little room around the word.
+    themeCSS: '.cluster-label .nodeLabel, .cluster-label span, .cluster-label text, .cluster-label tspan { font-weight: 600; } .edgeLabel p { padding: 1px 5px; border-radius: 4px; }',
     themeVariables: { fontFamily: 'Segoe UI, Arial, sans-serif', ...(dark ? DARK : LIGHT) }
   });
   const { svg } = await mermaid.render('g' + (++seq), toMermaid(parse(text), $('dir').value, dark, marks));
-  return svg;
+  // Notes (the line under the step text) get a yellow marker so they stand apart from the step itself.
+  // The style is written into the SVG, so the exports show it too.
+  return svg.replace(/(<span [^>]*class="nodeLabel"[^>]*><p>)((?:(?!<\/p>)[\s\S])*?)<br\s*\/?>\u2063((?:(?!<\/p>)[\s\S])*?)(<\/p>)/g,
+    '$1$2<br/><span style="' + (dark ? 'background:rgba(250,204,21,.16);color:#fde68a' : 'background:#fef3c7;color:#78350f') + ' !important;font-size:.86em;border-radius:3px;padding:0 4px;">$3</span>$4');
 }
 
+// Lane titles sit in the top left corner of their lane, where arrows rarely cross them.
+function tidyLanes(svg) {
+  svg.querySelectorAll('g.cluster').forEach(c => {
+    const rect = c.querySelector('rect'), label = c.querySelector('g.cluster-label');
+    const t = label && (label.getAttribute('transform') || '').match(/translate\(\s*([-\d.]+)[ ,]+([-\d.]+)/);
+    if (rect && t) label.setAttribute('transform', 'translate(' + (+rect.getAttribute('x') + 12) + ', ' + t[2] + ')');
+  });
+}
+// Arrow labels (Yes / No) are put on a free stretch of their arrow, as close to its start as there is room:
+// never on the arrowhead, on a box or on another label. The chart must be in the page for this (it is measured).
+function tidyLabels(svg) {
+  const hit = (a, b, pad) => a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
+  const boxes = [...svg.querySelectorAll('g.node')].map(n => n.getBoundingClientRect()), placed = [];
+  svg.querySelectorAll('g.edgeLabel g.label[data-id]').forEach(lab => {
+    const holder = lab.parentNode, r = lab.getBoundingClientRect();
+    const p = svg.querySelector('path[data-id="' + lab.dataset.id + '"]');
+    if (!p || !holder.getAttribute('transform') || r.width < 2) return;
+    const m = p.getScreenCTM(), k = Math.abs(m.a) || 1, len = p.getTotalLength();
+    const at = d => { const q = p.getPointAtLength(d); return new DOMPoint(q.x, q.y).matrixTransform(m); };
+    const boxAt = c => ({ left: c.x - r.width / 2, right: c.x + r.width / 2, top: c.y - r.height / 2, bottom: c.y + r.height / 2 });
+    const end = at(len), tip = { left: end.x, right: end.x, top: end.y, bottom: end.y };
+    let spot = null;
+    for (let d = 12; d <= len - 12 && !spot; d += 4) {
+      const c = at(d), b = boxAt(c);
+      if (!hit(b, tip, 14 * k) && !boxes.some(n => hit(b, n, 3 * k)) && !placed.some(n => hit(b, n, 3 * k))) spot = c;
+    }
+    if (!spot) { placed.push(r); return; }
+    const q = new DOMPoint(spot.x, spot.y).matrixTransform(holder.parentNode.getScreenCTM().inverse());
+    holder.setAttribute('transform', 'translate(' + Math.round(q.x * 10) / 10 + ', ' + Math.round(q.y * 10) / 10 + ')');
+    placed.push(boxAt(spot));
+  });
+}
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
-  localStorage.setItem('flow.theme', t);
+  store.setItem('flow.theme', t);
   $('theme').textContent = t === 'dark' ? L().light : L().dark;
 }
 
 function setLang(l) {
   const prev = lang;
   lang = T[l] ? l : 'en';
-  localStorage.setItem('flow.lang', lang);
+  store.setItem('flow.lang', lang);
   document.documentElement.lang = lang;
   const t = L();
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t[el.dataset.i18n]; });
@@ -857,16 +950,17 @@ function setLang(l) {
   $('helpBody').innerHTML = t.helpHtml;
   $('lang').textContent = lang === 'de' ? 'English' : 'Deutsch';
   $('theme').textContent = isDark() ? t.light : t.dark;
-  $('zoom').textContent = out.classList.contains('zoomed') ? t.fit : t.real;
+  $('zoom').textContent = zoom === 1 ? t.fit : t.real;
   // An untouched example follows the language.
   if (src.value.trim() === EXAMPLES[prev].trim()) src.value = EXAMPLES[lang];
 }
 
 async function render() {
   stash();
-  localStorage.setItem('flow.src', texts.asis);
-  localStorage.setItem('flow.tobe', texts.tobe);
-  localStorage.setItem('flow.dir', $('dir').value);
+  store.setItem('flow.src', texts.asis);
+  store.setItem('flow.tobe', texts.tobe);
+  store.setItem('flow.dir', $('dir').value);
+  syncProject();
   const g = graph = graphs[active] = parse(src.value);
   code = toMermaid(g, $('dir').value);
   $('code').textContent = code;
@@ -883,6 +977,7 @@ async function render() {
       col.className = 'col'; col.dataset.ver = v;
       if (compare) { const h3 = document.createElement('h3'); h3.textContent = v === 'asis' ? L().tabAsis : L().tabTobe; col.appendChild(h3); }
       col.insertAdjacentHTML('beforeend', svgs[i]);
+      tidyLanes(col);
       out.appendChild(col);
     });
     applyAllMoves();
@@ -901,9 +996,19 @@ const schedule = () => { clearTimeout(timer); timer = setTimeout(render, 250); }
 
 function flash(msg) { statusEl.textContent = msg; setTimeout(render, 1500); }
 function download(name, blob) {
+  if (CL) { saveInClaude(name, blob); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// In a Claude artifact files are saved through Claude, which asks the viewer first and allows only some file types.
+async function saveInClaude(name, blob) {
+  if (!capDown) { flash(L().noSave); return; }
+  const renamed = /\.drawio$/.test(name);
+  try {
+    await capDown.save({ filename: renamed ? name + '.txt' : name, data: blob });
+    if (renamed) flash(L().drawioTxt);
+  } catch (e) { if (!e || e.code !== 'declined') flash(L().noSave); }
 }
 
 // Renders the light chart off screen at 1:1 so its boxes can be measured.
@@ -917,8 +1022,10 @@ async function lightSvg(text = src.value, marks = null) {
   el.removeAttribute('style');
   el.setAttribute('width', vb.width); el.setAttribute('height', vb.height);
   el.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  tidyLanes(el);
   // Boxes moved by hand keep their place in every export.
   applyMoves(el, parse(text), text === src.value || text === texts[active] ? active : text === texts.tobe ? 'tobe' : 'asis');
+  tidyLabels(el);
   el.querySelectorAll('[data-o]').forEach(x => x.removeAttribute('data-o')); el.removeAttribute('data-o');
   el.setAttribute('width', vb.width); el.setAttribute('height', vb.height);
   return { holder, el, x: vb.x, y: vb.y, w: vb.width, h: vb.height };
@@ -993,7 +1100,7 @@ async function drawioDiagram(text, id, name) {
     const li = g.lanes.indexOf(n.lane), lb = lanePos['L' + li];
     let parent = '1';
     if (lb) { parent = 'L' + li; b = { ...b, x: b.x - lb.x, y: b.y - lb.y }; }
-    const html = (n.type === 'pain' ? '⚠ ' : '') + (showNums && n.num && n.type !== 'pain' ? '<b>' + n.num + '</b> ' : '') + h(n.text) + (n.notes && n.notes.length ? '<br><i style="font-size:10px">' + h(n.notes.join(' · ')) + '</i>' : '');
+    const html = (n.type === 'pain' ? '⚠ ' : '') + (showNums && n.num && n.type !== 'pain' ? '<b>' + n.num + '</b> ' : '') + h(n.text) + (n.notes && n.notes.length ? '<br><i style="font-size:10px;background-color:#fef3c7;color:#78350f">' + h(n.notes.join(' · ')) + '</i>' : '');
     const style = STYLE[n.type] + (n.manual ? 'fillColor=#fee4e2;strokeColor=#d92d20;' : '') + (n.auto ? 'fillColor=#d1fadf;strokeColor=#12b76a;' : '');
     cells.push(`<mxCell id="${n.id}" value="${x(html)}" style="${style}" vertex="1" parent="${parent}">${geo(b)}</mxCell>`);
   });
@@ -1007,7 +1114,7 @@ async function drawioDiagram(text, id, name) {
 const fileBase = () => (parse(src.value).title || 'flowchart').replace(/[^\p{L}\p{N}_\- ]+/gu, '').trim() || 'flowchart';
 
 // Two drop-down menus (More, Export); opening one closes the other, any click outside closes both.
-const MENUS = [[$('exportBtn'), $('exportMenu')], [$('moreBtn'), $('moreMenu')]];
+const MENUS = [[$('exportBtn'), $('exportMenu')], [$('moreBtn'), $('moreMenu')], [$('projBtn'), $('projMenu')]];
 const showMenu = (on, which = null) => MENUS.forEach(([btn, list]) => { const open = on && list === which; list.hidden = !open; btn.setAttribute('aria-expanded', open); });
 MENUS.forEach(([btn, list]) => btn.addEventListener('click', e => { e.stopPropagation(); showMenu(list.hidden, list); }));
 document.addEventListener('click', () => showMenu(false));
@@ -1015,19 +1122,78 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') showMenu(fal
 
 src.addEventListener('input', schedule);
 $('dir').addEventListener('change', render);
-$('zoom').addEventListener('click', () => { $('zoom').textContent = out.classList.toggle('zoomed') ? L().fit : L().real; });
+// ---- Zoom
+// By default the chart fits the width, but never gets so small that its text cannot be read; then it scrolls sideways.
+// The buttons in the corner, two fingers on a touch screen, or Ctrl + mouse wheel set another size.
+let zoom = null, pinch = null;
+const MIN_AUTO = 0.7, Z_MIN = 0.2, Z_MAX = 3, phone = matchMedia('(max-width: 800px)');
+const rightEl = $('right'), natW = svg => svg.viewBox.baseVal.width || 300;
+const chartSvgs = () => [...out.querySelectorAll('.col > svg')];
+function autoZoom() {
+  const svgs = chartSvgs(); if (!svgs.length) return 1;
+  const cs = getComputedStyle(rightEl), pad = parseFloat(getComputedStyle(svgs[0].parentNode).paddingLeft) * 2 || 0;
+  const stacked = getComputedStyle(out).flexDirection === 'column', cols = stacked ? 1 : svgs.length;
+  const need = stacked ? Math.max(...svgs.map(natW)) : svgs.reduce((a, x) => a + natW(x), 0);
+  const room = rightEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - cols * pad - (cols - 1) * 20;
+  return Math.min(1, Math.max(MIN_AUTO, room / need));
+}
+const zoomNow = () => (zoom === null ? autoZoom() : zoom);
+function applyZoom() {
+  const z = zoomNow();
+  chartSvgs().forEach(svg => svg.setAttribute('width', Math.max(40, Math.round(natW(svg) * z))));
+  $('zPct').textContent = Math.round(z * 100) + '%';
+  $('zoom').textContent = zoom === 1 ? L().fit : L().real;
+}
+// Sets the size and keeps the point under the fingers (or the middle of the view) where it is.
+function setZoom(z, cx, cy) {
+  const before = zoomNow(), view = rightEl.getBoundingClientRect(), box = out.getBoundingClientRect();
+  const px = (cx === undefined ? view.left + view.width / 2 : cx) - box.left, py = (cy === undefined ? view.top + Math.min(view.height, innerHeight) / 2 : cy) - box.top;
+  zoom = z === null ? null : Math.min(Z_MAX, Math.max(Z_MIN, z));
+  const k = zoomNow() / before;
+  applyZoom();
+  rightEl.scrollLeft += px * (k - 1);
+  (phone.matches ? document.querySelector('main') : rightEl).scrollTop += py * (k - 1);
+}
+$('zoom').addEventListener('click', () => setZoom(zoom === 1 ? null : 1));
+$('zIn').addEventListener('click', () => setZoom(zoomNow() * 1.25));
+$('zOut').addEventListener('click', () => setZoom(zoomNow() / 1.25));
+$('zPct').addEventListener('click', () => setZoom(null));
+rightEl.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(zoomNow() * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+const spread = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+rightEl.addEventListener('touchstart', e => { if (e.touches.length === 2) { pinch = { d: spread(e.touches) || 1, z: zoomNow() }; if (drag && !drag.on) drag = null; } }, { passive: true });
+rightEl.addEventListener('touchmove', e => {
+  if (!pinch || e.touches.length !== 2) return;
+  if (e.cancelable) e.preventDefault();
+  const t = e.touches;
+  setZoom(pinch.z * spread(t) / pinch.d, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+}, { passive: false });
+const endPinch = e => { if (e.touches.length < 2) pinch = null; };
+rightEl.addEventListener('touchend', endPinch);
+rightEl.addEventListener('touchcancel', endPinch);
+addEventListener('resize', () => { if (zoom === null) applyZoom(); });
+$('srcSize').addEventListener('click', () => { $('srcSize').setAttribute('aria-pressed', $('left').classList.toggle('tall')); });
 $('copy').addEventListener('click', async () => { await navigator.clipboard.writeText(code); flash(L().copied); });
 $('prompt').addEventListener('click', async () => { await navigator.clipboard.writeText(AI_PROMPTS[lang]); flash(L().promptCopied); });
-$('example').addEventListener('click', () => { if (!src.value.trim() || confirm(L().replace)) { src.value = (active === 'tobe' ? TOBE_EXAMPLES : EXAMPLES)[lang]; render(); } });
+let exampleArmed = 0;
+$('example').addEventListener('click', () => {
+  const go = () => { src.value = (active === 'tobe' ? TOBE_EXAMPLES : EXAMPLES)[lang]; render(); };
+  if (!src.value.trim()) { go(); return; }
+  if (!CL) { if (confirm(L().replace)) go(); return; }
+  // A Claude artifact cannot show a browser question, so a second click within a few seconds confirms.
+  if (Date.now() - exampleArmed < 4000) { exampleArmed = 0; go(); } else { exampleArmed = Date.now(); flash(L().replaceAgain); }
+});
 $('nums').setAttribute('aria-pressed', showNums);
-$('nums').addEventListener('click', () => { showNums = !showNums; localStorage.setItem('flow.nums', showNums ? '1' : '0'); $('nums').setAttribute('aria-pressed', showNums); render(); });
+$('nums').addEventListener('click', () => { showNums = !showNums; store.setItem('flow.nums', showNums ? '1' : '0'); $('nums').setAttribute('aria-pressed', showNums); render(); });
 $('theme').addEventListener('click', () => { setTheme(isDark() ? 'light' : 'dark'); render(); });
 $('lang').addEventListener('click', () => { setLang(lang === 'de' ? 'en' : 'de'); render(); });
 $('save').addEventListener('click', () => download(fileBase() + '.txt', new Blob([combined()], { type: 'text/plain;charset=utf-8' })));
 $('open').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
-  loadCombined(await f.text()); e.target.value = '';
+  // A file opens as a project of its own, so the process that was open stays in the list.
+  const text = await f.text(); e.target.value = '';
+  if (src.value.trim()) freshProject();
+  loadCombined(text);
   await render(); flash(L().opened + f.name);
 });
 $('drawio').addEventListener('click', async () => download(fileBase() + '.drawio', new Blob([await drawioXml()], { type: 'application/xml' })));
@@ -1109,14 +1275,15 @@ $('share').addEventListener('click', async () => { await navigator.clipboard.wri
 // A dragged box keeps its distance from the automatic position. The distances are stored per version and
 // direction under the step's text, so they survive edits elsewhere in the text.
 let moves = {};
-try { moves = JSON.parse(localStorage.getItem('flow.moves') || '{}') || {}; } catch (e) { moves = {}; }
+try { moves = JSON.parse(store.getItem('flow.moves') || '{}') || {}; } catch (e) { moves = {}; }
 const moveSlot = v => v + ':' + $('dir').value;
 const moveKey = n => n.type + ':' + norm(n.text);
 const hasMoves = () => Object.values(moves).some(s => Object.keys(s).length);
 function saveMoves() {
   for (const k in moves) if (!Object.keys(moves[k]).length) delete moves[k];
-  localStorage.setItem('flow.moves', JSON.stringify(moves));
+  store.setItem('flow.moves', JSON.stringify(moves));
   $('resetLayout').disabled = !hasMoves();
+  syncProject();
 }
 // An arrow between two boxes: leaves and enters at the middle of the facing sides.
 function routeBetween(a, b) {
@@ -1187,7 +1354,7 @@ function applyMoves(svg, g, ver, fit = true) {
     keep(rect, ['x', 'y', 'width', 'height']);
     rect.setAttribute('x', x); rect.setAttribute('y', y); rect.setAttribute('width', w); rect.setAttribute('height', h);
     const t = label && (label.getAttribute('transform') || '').match(/translate\(\s*([-\d.]+)[ ,]+([-\d.]+)/);
-    if (t) { keep(label, ['transform']); label.setAttribute('transform', 'translate(' + (x + w / 2 - (ox + ow / 2 - +t[1])) + ',' + y + ')'); }
+    if (t) { keep(label, ['transform']); label.setAttribute('transform', 'translate(' + (x + (+t[1] - ox)) + ',' + (y + 8) + ')'); }
   });
   if (!fit) return;
   // The picture grows so that nothing is cut off.
@@ -1199,7 +1366,8 @@ function applyMoves(svg, g, ver, fit = true) {
   if (/max-width/.test(svg.getAttribute('style') || '')) svg.setAttribute('style', 'max-width: ' + W + 'px;');
 }
 function applyAllMoves() {
-  out.querySelectorAll('.col').forEach(col => { const svg = col.querySelector('svg'), g = graphs[col.dataset.ver]; if (svg && g) applyMoves(svg, g, col.dataset.ver); });
+  out.querySelectorAll('.col').forEach(col => { const svg = col.querySelector('svg'), g = graphs[col.dataset.ver]; if (svg && g) { applyMoves(svg, g, col.dataset.ver); tidyLabels(svg); } });
+  applyZoom();
 }
 // Dragging: press on a box and move. A problem note travels with its step.
 let drag = null, dragged = false;
@@ -1215,7 +1383,7 @@ out.addEventListener('pointerdown', e => {
     items: group.map(m => ({ key: moveKey(m), from: slot[moveKey(m)] || [0, 0] })) };
 });
 addEventListener('pointermove', e => {
-  if (!drag) return;
+  if (!drag || pinch) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.on && Math.hypot(dx, dy) < 5) return;
   drag.on = true;
@@ -1232,12 +1400,98 @@ const endDrag = () => {
   if (!d.on) return;
   dragged = true;
   applyMoves(d.svg, d.g, d.ver);
+  tidyLabels(d.svg);
+  applyZoom();
   saveMoves();
 };
 addEventListener('pointerup', endDrag);
 addEventListener('pointercancel', endDrag);
 $('resetLayout').disabled = !hasMoves();
 $('resetLayout').addEventListener('click', () => { moves = {}; saveMoves(); render(); });
+
+// ---- Projects
+// Several processes are kept in this browser. The open one is saved as you type; its name is its "# title" line.
+Object.assign(T.en, {
+  projBtn: 'Projects', projTitle: 'Switch between your saved processes', projAdd: 'New project', projNew: '# New process', projUntitled: 'Untitled',
+  projDel: 'Delete this project', projDelSure: 'Delete?',
+  srcSizeTitle: 'Make the text box taller or smaller', zOutTitle: 'Smaller', zInTitle: 'Larger', zFitTitle: 'Fit to width'
+});
+Object.assign(T.de, {
+  projBtn: 'Projekte', projTitle: 'Zwischen gespeicherten Prozessen wechseln', projAdd: 'Neues Projekt', projNew: '# Neuer Prozess', projUntitled: 'Ohne Titel',
+  projDel: 'Dieses Projekt löschen', projDelSure: 'Löschen?',
+  srcSizeTitle: 'Textfeld grösser oder kleiner machen', zOutTitle: 'Kleiner', zInTitle: 'Grösser', zFitTitle: 'An Breite anpassen'
+});
+let projects = [], projId = store.getItem('flow.proj');
+try { projects = JSON.parse(store.getItem('flow.projects') || '[]'); } catch (e) { projects = []; }
+if (!Array.isArray(projects)) projects = [];
+projects = projects.filter(p => p && typeof p.id === 'string');
+const projName = p => { const m = String(p.asis || '').match(/^[ \t]*#+[ \t]*(\S.*)$/m); return (m && m[1].trim()) || L().projUntitled; };
+const newProjId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function saveProjects() { store.setItem('flow.projects', JSON.stringify(projects)); store.setItem('flow.proj', projId || ''); }
+// Writes the open process into its project. The first call turns the text that is already there into the first project.
+function syncProject() {
+  let p = projects.find(x => x.id === projId);
+  if (!p) { p = { id: newProjId(), t: Date.now() }; projects.push(p); projId = p.id; }
+  const dir = $('dir').value;
+  if (p.asis !== texts.asis || p.tobe !== texts.tobe || p.dir !== dir) p.t = Date.now();
+  p.asis = texts.asis; p.tobe = texts.tobe; p.dir = dir; p.moves = moves;
+  saveProjects();
+}
+// Puts the open process away and starts an empty one (nothing is drawn yet).
+function freshProject() {
+  stash(); syncProject();
+  const p = { id: newProjId(), asis: '', tobe: '', dir: $('dir').value, moves: {}, t: Date.now() };
+  projects.push(p); projId = p.id;
+  texts.asis = ''; texts.tobe = ''; moves = {}; active = 'asis'; compare = false; src.value = '';
+  aiUndoText = null; $('aiUndo').hidden = true;
+  return p;
+}
+function showProject(p) {
+  projId = p.id;
+  texts.asis = String(p.asis || ''); texts.tobe = String(p.tobe || ''); active = 'asis'; compare = false; src.value = texts.asis;
+  $('dir').value = p.dir === 'LR' ? 'LR' : 'TD';
+  moves = p.moves && typeof p.moves === 'object' ? p.moves : {};
+  aiUndoText = null; $('aiUndo').hidden = true;
+  updateTabs(); saveMoves();
+  return render();
+}
+function openProject(id) {
+  const p = projects.find(x => x.id === id);
+  if (!p || id === projId) return;
+  stash(); syncProject();
+  return showProject(p);
+}
+function newProject() { const p = freshProject(); p.asis = L().projNew + '\n'; return showProject(p); }
+function deleteProject(id) {
+  projects = projects.filter(p => p.id !== id);
+  if (id !== projId) { saveProjects(); drawProjects(); return; }
+  const next = [...projects].sort((a, b) => (b.t || 0) - (a.t || 0))[0];
+  if (next) return showProject(next);
+  const p = { id: newProjId(), asis: L().projNew + '\n', tobe: '', dir: 'TD', moves: {}, t: Date.now() };
+  projects.push(p);
+  return showProject(p);
+}
+function drawProjects() {
+  const m = $('projMenu'); m.textContent = '';
+  const add = document.createElement('button');
+  add.textContent = '+ ' + L().projAdd; add.addEventListener('click', newProject); m.appendChild(add);
+  [...projects].sort((a, b) => (b.t || 0) - (a.t || 0)).forEach(p => {
+    const row = document.createElement('div'), name = document.createElement('button'), del = document.createElement('button');
+    row.className = 'proj-row'; name.className = 'name'; del.className = 'del';
+    name.textContent = projName(p); name.title = name.textContent; name.setAttribute('aria-pressed', p.id === projId);
+    name.addEventListener('click', () => openProject(p.id));
+    del.textContent = '×'; del.title = L().projDel; del.setAttribute('aria-label', L().projDel);
+    // A page in Claude cannot ask "are you sure?", so the second click deletes.
+    del.addEventListener('click', e => {
+      e.stopPropagation();
+      if (del.classList.contains('armed')) { const wasOpen = p.id === projId; deleteProject(p.id); if (wasOpen) showMenu(false); return; }
+      del.classList.add('armed'); del.textContent = L().projDelSure;
+    });
+    row.append(name, del); m.appendChild(row);
+  });
+}
+$('projBtn').addEventListener('click', drawProjects);
+
 
 // Click a box to jump to its line; the box of the line you are on glows.
 const verOf = el => { const c = el.closest('.col'); return c ? c.dataset.ver : active; };
@@ -1363,11 +1617,11 @@ function showFacts(vers, diff) {
   // Closed by default so the chart stays on top; the closed line carries the key figures.
   const f0 = list[0].f;
   const brief = [f0.steps + ' ' + L().fSteps, f0.handovers + ' ' + L().fHand, f0.switches + ' ' + L().fSwitch].concat(f0.hasTime ? [L().fLead + ' ' + fmtTime(f0.lead)] : []).join(' · ');
-  box.innerHTML = '<details' + (localStorage.getItem('flow.facts') === '1' ? ' open' : '') + '><summary>' + L().facts + '<span class="brief">' + hx(brief) + '</span></summary><div class="facts-body">' +
+  box.innerHTML = '<details' + (store.getItem('flow.facts') === '1' ? ' open' : '') + '><summary>' + L().facts + '<span class="brief">' + hx(brief) + '</span></summary><div class="facts-body">' +
     headTable(g) + factsTable(list) +
     (diff ? '<div class="hint">' + L().fChanged(diff.asis.gone.size, diff.tobe.added.size) + '</div>' : '') +
     toolsHtml(list[0].f) + firstHtml(g, main) + (marked ? '<div class="hint">' + L().fLegend + '</div>' : '') + '</div></details>';
-  box.querySelector('details').addEventListener('toggle', e => localStorage.setItem('flow.facts', e.target.open ? '1' : '0'));
+  box.querySelector('details').addEventListener('toggle', e => store.setItem('flow.facts', e.target.open ? '1' : '0'));
   box.querySelectorAll('li[data-line]').forEach(li => li.addEventListener('click', async () => {
     if (li.dataset.ver !== active) await switchTo(li.dataset.ver);
     selectLine(+li.dataset.line);
@@ -1396,10 +1650,10 @@ async function handbookHtml() {
     body += firstHtml(g, v);
   }
   const title = gs.asis.title || L().bookTitle;
-  return '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8"><title>' + hx(title) + '</title><style>' +
-    'body{font:14px/1.5 "Segoe UI",Arial,sans-serif;color:#1d2330;max-width:1000px;margin:32px auto;padding:0 24px}h1{font-size:26px;margin:0 0 4px}h2{margin:36px 0 10px;padding-top:14px;border-top:2px solid #1d2330}h3{margin:24px 0 8px}' +
+  return '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="only light"><title>' + hx(title) + '</title><style>' +
+    ':root{color-scheme:only light}html{background:#fff}body{background:#fff;font:14px/1.5 "Segoe UI",Arial,sans-serif;color:#1d2330;max-width:1000px;margin:32px auto;padding:0 24px}h1{font-size:26px;margin:0 0 4px}h2{margin:36px 0 10px;padding-top:14px;border-top:2px solid #1d2330}h3{margin:24px 0 8px}' +
     '.sub{color:#667085;margin-bottom:20px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #d0d5dd;padding:5px 9px;text-align:left;vertical-align:top}th{background:#f2f4f7}' +
-    'table.steps{width:100%;font-size:12.5px}.chart{border:1px solid #d0d5dd;border-radius:8px;padding:16px;text-align:center}.first li span,.hint{color:#667085}.tools{margin:8px 0}' +
+    'td,th{color:#1d2330}table.steps{width:100%;font-size:12.5px}.chart{border:1px solid #d0d5dd;border-radius:8px;padding:16px;text-align:center}.first li span,.hint{color:#667085}.tools{margin:8px 0}' +
     '@media print{body{margin:0;max-width:none}.chart,tr{break-inside:avoid}}</style></head><body><h1>' + hx(title) + '</h1><div class="sub">' + L().bookTitle + ' · ' + new Date().toLocaleDateString(lang === 'de' ? 'de-CH' : 'en-GB') + '</div>' + body + '</body></html>';
 }
 $('book').addEventListener('click', async () => {
@@ -1441,11 +1695,51 @@ Object.assign(T.de, {
 const AI_MODEL = 'claude-opus-5-5';
 let loadSdk = async () => (await import('https://esm.sh/@anthropic-ai/sdk')).default;
 let aiUndoText = null;
-const aiSystem = () => AI_PROMPTS[lang] + '\n\n---\nYou are now editing an existing process description written in exactly this syntax. The user message holds the current text between <process> tags and the change they want between <change> tags. Besides the rules above, the text may contain: a leading "+" for an automated step; "problem: ..." lines under a step; step details written as notes ("| tool: SAP | time: 2 min | wait: 1 d | freq: 40"); and lines above the first step such as "trigger:", "input:", "output:", "supplier:", "customer:", "volume:". Keep all of these. The change may have been spoken and come without punctuation. If it starts with "Notiz", "Anmerkung" or "note", it is a note: write it as a free note ("| text") on the step it names, or on the last step if it names none, and change nothing else. Apply the change and keep everything else as it is, including the language of the text. Reply with the complete updated process text only: no explanation, no code fence, no tags.';
+const aiSystem = () => AI_PROMPTS[lang] + '\n\n---\nYou are now editing an existing process description written in exactly this syntax. The user message holds the current text between <process> tags and the change they want between <change> tags. Besides the rules above, the text may contain: a leading "+" for an automated step; "problem: ..." lines under a step; step details written as notes ("| tool: SAP | time: 2 min | wait: 1 d | freq: 40"); and lines above the first step such as "trigger:", "input:", "output:", "supplier:", "customer:", "volume:". Keep all of these. The change may have been spoken and come without punctuation. If it starts with "Notiz", "Anmerkung" or "note", it is a note: write it as a free note ("| text") on the step it names, or on the last step if it names none, and change nothing else. Apply the change and keep everything else as it is, including the language of the text. Reply with the complete updated process text only: no explanation, no code fence, no tags.\n\nThe chart also has two display settings that are not part of the text: the step numbers drawn in front of each box (such as 1, 2 or 1.1) and the direction of the chart. If the change asks to hide, remove, delete or show the step numbers or numbering, or to turn the chart (top-down or left-to-right), do not edit the text for that. Instead begin your reply with one line of exactly this form, containing only the settings that change: "@set numbers=off" or "@set numbers=on", "@set direction=LR" (left to right) or "@set direction=TD" (top down), for example "@set numbers=off direction=LR". After that line give the complete process text as always, unchanged if nothing else was asked. Numbers that are written in the text itself (times, quantities, names) are not step numbers.';
+// Display settings the AI asked for in a leading "@set ..." line; returns the reply without that line.
+function applyAiSettings(reply) {
+  const m = reply.match(/^\s*@set\b([^\n]*)\n?/i);
+  if (!m) return reply;
+  const n = m[1].match(/numbers\s*=\s*(on|off)/i), d = m[1].match(/direction\s*=\s*(LR|TD)/i);
+  if (n) { showNums = n[1].toLowerCase() === 'on'; store.setItem('flow.nums', showNums ? '1' : '0'); $('nums').setAttribute('aria-pressed', showNums); }
+  if (d) $('dir').value = d[1].toUpperCase();
+  return reply.slice(m[0].length).replace(/^\s*\n/, '');
+}
 
+Object.assign(T.en, {
+  noSave: 'The file could not be saved here.', drawioTxt: 'Saved as .txt: remove ".txt" from the name, then open it in draw.io.',
+  replaceAgain: 'This replaces your text. Click "Example" again to confirm.',
+  aiNoClaude: 'The AI is not available in this view. Open the page in claude.ai.', aiNoGrant: 'The AI is not allowed for this page. Allow it in the page\'s Permissions menu.',
+  micNoAI: 'Listening… The AI is not available here, so your words are only written down.', micDeniedCl: 'Dictation is not allowed for this page.',
+  micGone: 'Dictation is not available here.', micBusy: 'Dictation is busy. Try again in a moment.'
+});
+Object.assign(T.de, {
+  noSave: 'Die Datei konnte hier nicht gespeichert werden.', drawioTxt: 'Als .txt gespeichert: «.txt» im Namen entfernen, dann in draw.io öffnen.',
+  replaceAgain: 'Das ersetzt deinen Text. Zum Bestätigen nochmals auf «Beispiel» klicken.',
+  aiNoClaude: 'Die KI ist in dieser Ansicht nicht verfügbar. Seite in claude.ai öffnen.', aiNoGrant: 'Die KI ist für diese Seite nicht erlaubt. Im Berechtigungs-Menü der Seite freigeben.',
+  micNoAI: 'Ich höre zu… Die KI ist hier nicht verfügbar, darum wird nur mitgeschrieben.', micDeniedCl: 'Diktieren ist für diese Seite nicht erlaubt.',
+  micGone: 'Diktieren ist hier nicht verfügbar.', micBusy: 'Diktieren ist gerade belegt. Gleich nochmals versuchen.'
+});
+const aiReady = () => (CL ? !!capSample : !!store.getItem('flow.key'));
+const cleanAI = text => String(text || '').replace(/^\s*```[a-z]*\n?/, '').replace(/\n?```\s*$/, '').replace(/<\/?process>/g, '').trim();
+// In a Claude artifact the request goes to Claude through the page itself, on the viewer's own plan.
+async function askClaude(instruction) {
+  if (!capSample) throw new Error(L().aiNoClaude);
+  let r;
+  try {
+    r = await capSample(aiSystem() + '\n\n<process>\n' + src.value + '\n</process>\n\n<change>\n' + instruction + '\n</change>', { cache: false });
+  } catch (e) {
+    const code = e && e.code;
+    throw new Error(code === 'not_granted' ? L().aiNoGrant : code === 'rate_limited' ? L().aiErrRate : L().aiErr + ((e && e.message) || code || e));
+  }
+  const text = cleanAI(r && r.text);
+  if (!text || (r && r.truncated)) throw new Error(L().aiErrEmpty);
+  return text + '\n';
+}
 async function askAI(instruction) {
+  if (CL) return askClaude(instruction);
   const Anthropic = await loadSdk();
-  const client = new Anthropic({ apiKey: localStorage.getItem('flow.key'), dangerouslyAllowBrowser: true });
+  const client = new Anthropic({ apiKey: store.getItem('flow.key'), dangerouslyAllowBrowser: true });
   const stream = client.beta.messages.stream({
     model: AI_MODEL,
     max_tokens: 16000,
@@ -1459,8 +1753,7 @@ async function askAI(instruction) {
   try {
     const msg = await stream.finalMessage();
     if (msg.stop_reason === 'refusal') throw new Error(L().aiErrRefused);
-    const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('')
-      .replace(/^\s*```[a-z]*\n?/, '').replace(/\n?```\s*$/, '').replace(/<\/?process>/g, '').trim();
+    const text = cleanAI(msg.content.filter(b => b.type === 'text').map(b => b.text).join(''));
     if (!text) throw new Error(L().aiErrEmpty);
     return text + '\n';
   } catch (e) {
@@ -1475,12 +1768,14 @@ function showKeyBox(on) { $('aiKeyBox').hidden = !on; if (on) $('aiKeyIn').focus
 async function sendAI() {
   const q = $('aiIn').value.trim();
   if (!q || $('aiSend').disabled) return;
-  if (!localStorage.getItem('flow.key')) { showKeyBox(true); return; }
+  if (!CL && !store.getItem('flow.key')) { showKeyBox(true); return; }
   $('aiSend').disabled = true; $('aiMsg').className = ''; $('aiMsg').textContent = L().aiBusy;
   try {
-    const before = src.value, next = await askAI(q);
+    const before = src.value, reply = applyAiSettings(await askAI(q));
+    // A reply that only changed a display setting may come without text: then the text stays as it is.
+    const next = reply.trim() ? reply : before;
     aiUndoText = before; src.value = next; $('aiIn').value = '';
-    $('aiUndo').hidden = false; $('aiMsg').textContent = L().aiDone;
+    $('aiUndo').hidden = next === before; $('aiMsg').textContent = next === before ? (lang === 'de' ? 'KI hat die Anzeige geändert' : 'AI changed the display') : L().aiDone;
     await render();
   } catch (e) {
     $('aiMsg').className = 'bad'; $('aiMsg').textContent = e.message || String(e);
@@ -1495,7 +1790,7 @@ $('aiUndo').addEventListener('click', () => {
 $('aiKey').addEventListener('click', () => showKeyBox($('aiKeyBox').hidden));
 $('aiKeySave').addEventListener('click', () => {
   const k = $('aiKeyIn').value.trim(); $('aiKeyIn').value = '';
-  if (k) localStorage.setItem('flow.key', k); else localStorage.removeItem('flow.key');
+  if (k) store.setItem('flow.key', k); else store.removeItem('flow.key');
   showKeyBox(false); $('aiMsg').className = ''; $('aiMsg').textContent = k ? L().aiKeySaved : L().aiKeyGone;
   if (k && $('aiIn').value.trim()) sendAI();
 });
@@ -1545,7 +1840,7 @@ function addSpokenNote(note) {
 async function heard(spoken) {
   const text = spoken.trim().replace(/\.$/, '');
   if (!text) return;
-  if (localStorage.getItem('flow.key')) { $('aiIn').value = text; await sendAI(); return; }
+  if (aiReady()) { $('aiIn').value = text; await sendAI(); return; }
   $('aiIn').value = '';
   const before = src.value, m = text.match(NOTE_WORD);
   if (m) { if (text.slice(m[0].length).trim()) addSpokenNote(text.slice(m[0].length).trim()); } else addSpokenLine(text);
@@ -1574,10 +1869,44 @@ function micListen() {
   };
   mic.start();
 }
+// Dictation inside a Claude artifact: Claude holds the microphone and hands over the words.
+// Pieces are collected until the speaker pauses, then handled as one sentence.
+function setupDictation(d) {
+  let buf = '', timer = 0, queue = Promise.resolve();
+  const flush = () => { const s = buf.trim(); buf = ''; if (s) queue = queue.then(() => heard(s)).catch(() => {}); };
+  d.onPartial(({ text }) => { if (text) { clearTimeout(timer); $('aiIn').value = (buf + ' ' + text).trim(); } });
+  d.onFinal(({ text }) => { buf += text; $('aiIn').value = buf.trim(); clearTimeout(timer); timer = setTimeout(flush, 1600); });
+  d.onState(({ state, reason }) => {
+    micOn = state !== 'idle'; micUi();
+    if (state === 'listening') aiSay(aiReady() ? L().micOn : L().micNoAI);
+    if (state === 'idle') {
+      clearTimeout(timer); flush();
+      if (reason === 'not_granted') aiSay(L().micDeniedCl, true);
+      else if (reason === 'unavailable') aiSay(L().micGone, true);
+      else if (reason === 'rate_limited') aiSay(L().micBusy, true);
+      else if (reason === 'upstream_error') aiSay(L().micErr + reason, true);
+      else if (reason !== 'dismissed') aiSay(L().micOff);
+    }
+  });
+  $('aiMic').classList.add('ready');
+}
 $('aiMic').addEventListener('click', () => {
+  if (CL) {
+    if (!capDict) return;
+    if (capDict.active()) { capDict.stop().catch(() => {}); return; }
+    // Must be started straight from the click. German is named when the page is in German; otherwise the viewer's own language is used.
+    capDict.start(lang === 'de' ? { language: 'de' } : undefined).catch(e => {
+      const code = e && e.code;
+      if (code === 'not_granted') aiSay(L().micDeniedCl, true);
+      else if (code === 'unavailable') aiSay(L().micGone, true);
+      else if (code === 'rate_limited') aiSay(L().micBusy, true);
+      else if (code !== 'stopped' && code !== 'dismissed') aiSay(L().micErr + (code || e), true);
+    });
+    return;
+  }
   if (!Recog) { aiSay(L().micNo, true); return; }
   micOn = !micOn; micUi();
-  if (micOn) { aiSay(localStorage.getItem('flow.key') ? L().micOn : L().micNoKey); try { micListen(); } catch (e) { micOn = false; micUi(); aiSay(L().micErr + (e.message || e), true); } }
+  if (micOn) { aiSay(store.getItem('flow.key') ? L().micOn : L().micNoKey); try { micListen(); } catch (e) { micOn = false; micUi(); aiSay(L().micErr + (e.message || e), true); } }
   else { if (mic) mic.stop(); aiSay(L().micOff); }
 });
 
@@ -1601,20 +1930,42 @@ $('png').addEventListener('click', async () => {
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.text);
 });
 
-texts.asis = localStorage.getItem('flow.src') ?? EXAMPLES.en;
-texts.tobe = localStorage.getItem('flow.tobe') || '';
+texts.asis = store.getItem('flow.src') ?? EXAMPLES.en;
+texts.tobe = store.getItem('flow.tobe') || '';
 src.value = texts.asis;
 updateTabs();
-$('dir').value = localStorage.getItem('flow.dir') || 'TD';
-document.documentElement.dataset.theme = localStorage.getItem('flow.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-(async () => {
+$('dir').value = store.getItem('flow.dir') || 'TD';
+// A browser that darkens light pages by itself gets the page's own dark design instead of a recoloured light one.
+function forcedDark() {
+  try {
+    const d = document.createElement('div');
+    d.style.cssText = 'display:none;color-scheme:light;background-color:canvas';
+    document.documentElement.appendChild(d);
+    const c = getComputedStyle(d).backgroundColor; d.remove();
+    return !!c && c !== 'rgb(255, 255, 255)';
+  } catch (e) { return false; }
+}
+document.documentElement.dataset.theme = store.getItem('flow.theme') || (matchMedia('(prefers-color-scheme: dark)').matches || forcedDark() ? 'dark' : 'light');
+if (CL) {
+  // Things a Claude artifact cannot do are hidden (API key, print dialog, share link); the microphone shows once dictation is ready.
+  document.body.classList.add('in-claude');
+  CL.use('sample').then(s => { capSample = s; }, () => {});
+  CL.use('downloads').then(d => { capDown = d; }, () => {});
+  CL.use('dictation').then(d => { capDict = d; if (d) setupDictation(d); }, () => {});
+}
+// When Claude publishes a new version of the page while it is open, the text is carried over.
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => { stash(); return { asis: texts.asis, tobe: texts.tobe }; });
+const boot = async kept => {
+  if (kept && typeof kept.asis === 'string') { texts.asis = kept.asis; texts.tobe = typeof kept.tobe === 'string' ? kept.tobe : ''; src.value = texts[active]; updateTabs(); }
   const p = location.hash.match(/[#&]p=([^&]+)/), l = location.hash.match(/[#&]l=(\w+)/), d = location.hash.match(/[#&]d=(TD|LR)/);
   if (p) {
-    try { loadCombined(await unpack(p[1])); if (d) $('dir').value = d[1]; history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* broken link: keep the saved text */ }
+    try { const shared = await unpack(p[1]); if (src.value.trim()) freshProject(); loadCombined(shared); if (d) $('dir').value = d[1]; history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* broken link: keep the saved text */ }
   }
-  setLang((p && l && l[1]) || localStorage.getItem('flow.lang') || 'en');
+  setLang((p && l && l[1]) || store.getItem('flow.lang') || 'en');
   render();
-})();
+};
+if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || null);
 </script>
 </body>
 </html>
